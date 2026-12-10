@@ -1,0 +1,2242 @@
+{
+  "id": "ks-jis-ifx",
+  "name": "KS/JIS Intelligent Fastener (IFX)",
+  "version": "0.15.1",
+  "min_host_version": "0.55.0",
+  "description": "Creo IFX-style KS/JIS fastener plugin combining SolidCraft Standard Parts, .sc Family Table links (reuse:true), auto-generator, and shared parametric fallback.",
+  "capabilities": [
+    "commands@0.2",
+    "dialog@0.1",
+    "user-storage@0.1",
+    "design@0.1",
+    "ui@0.1"
+  ],
+  "$defs": {
+    "pick_geom": {
+      "type": "array",
+      "x-solidcraft-selection": {
+        "version": 1,
+        "accept": [
+          "sketch_curve",
+          "sketch_point",
+          "edge",
+          "face"
+        ]
+      }
+    },
+    "pick_face": {
+      "type": "array",
+      "maxItems": 1,
+      "x-solidcraft-selection": {
+        "version": 1,
+        "accept": [
+          "face"
+        ]
+      }
+    },
+    "assembly_type_make": {
+      "type": "string",
+      "title": "Fastening Type",
+      "oneOf": [
+        {
+          "const": "through",
+          "title": "Through Bolt (Bolt + Nut)",
+          "x-solidcraft-icon": "icons/through.svg"
+        },
+        {
+          "const": "tapped",
+          "title": "Tapped Hole (Threaded)",
+          "x-solidcraft-icon": "icons/tapped.svg"
+        }
+      ],
+      "default": "through"
+    },
+    "head_type_make": {
+      "type": "string",
+      "title": "Bolt / Screw Type (KS/JIS/ISO 11 Types)",
+      "oneOf": [
+        {
+          "const": "hex",
+          "title": "Hex Bolt (JIS B 1180)",
+          "x-solidcraft-icon": "icons/hex.svg"
+        },
+        {
+          "const": "flange",
+          "title": "Flange Hex Bolt (JIS B 1189)",
+          "x-solidcraft-icon": "icons/flange.svg"
+        },
+        {
+          "const": "socket",
+          "title": "Socket Head Cap Screw (JIS B 1176)",
+          "x-solidcraft-icon": "icons/socket.svg"
+        },
+        {
+          "const": "button",
+          "title": "Button Head Socket Screw (ISO 7380)",
+          "x-solidcraft-icon": "icons/button.svg"
+        },
+        {
+          "const": "low",
+          "title": "Low Head Socket Screw",
+          "x-solidcraft-icon": "icons/low.svg"
+        },
+        {
+          "const": "ultralow",
+          "title": "Ultra-Low Head Socket Screw",
+          "x-solidcraft-icon": "icons/ultralow.svg"
+        },
+        {
+          "const": "pan",
+          "title": "Pan Head Machine Screw (JIS B 1111, + / -)",
+          "x-solidcraft-icon": "icons/pan.svg"
+        },
+        {
+          "const": "truss",
+          "title": "Truss Head Machine Screw (JIS B 1111, + / -)",
+          "x-solidcraft-icon": "icons/truss.svg"
+        },
+        {
+          "const": "csk",
+          "title": "Countersunk Head Screw (JIS B 1111, 90 deg, + / - / Hex)",
+          "x-solidcraft-icon": "icons/csk.svg"
+        },
+        {
+          "const": "set_screw",
+          "title": "Set Screw / Grub Screw (JIS B 1177, Hex / -)",
+          "x-solidcraft-icon": "icons/setscrew.svg"
+        },
+        {
+          "const": "eyebolt",
+          "title": "Eye Bolt (KS B 1033 / JIS B 1168, standard length)",
+          "x-solidcraft-icon": "icons/eyebolt.svg"
+        }
+      ],
+      "default": "socket"
+    },
+    "drive_type_make": {
+      "type": "string",
+      "title": "Drive Recess (+ / - / Hex)",
+      "x-solidcraft-visible-when": {
+        "field": "head_type",
+        "in": [
+          "pan",
+          "truss",
+          "csk",
+          "set_screw"
+        ]
+      },
+      "oneOf": [
+        {
+          "const": "phillips",
+          "title": "Phillips Cross (+)"
+        },
+        {
+          "const": "slotted",
+          "title": "Slotted (-)"
+        },
+        {
+          "const": "hex_socket",
+          "title": "Hex Socket"
+        }
+      ],
+      "default": "phillips"
+    },
+    "eye_ring_rot_make": {
+      "type": "string",
+      "title": "Eye Bolt Ring Orientation",
+      "x-solidcraft-visible-when": {
+        "field": "head_type",
+        "eq": "eyebolt"
+      },
+      "oneOf": [
+        {
+          "const": "0",
+          "title": "Default (0 deg)"
+        },
+        {
+          "const": "90",
+          "title": "Rotated 90 deg"
+        }
+      ],
+      "default": "0"
+    },
+    "size_make": {
+      "type": "string",
+      "title": "Nominal Size (Default: Auto-recommend by hole diameter)",
+      "description": "Auto-recommends M3-M30 based on selected circle/hole diameter. | Clearance: Ø3.4->M3, Ø4.5->M4, Ø5.5->M5, Ø6.6->M6, Ø9->M8, Ø11->M10, Ø14->M12, Ø18->M16, Ø22->M20, Ø26->M24, Ø33->M30 | Tap drill: Ø2.5->M3, Ø3.3->M4, Ø4.2->M5, Ø5->M6, Ø6.8->M8, Ø8.5->M10, Ø10.2->M12, Ø14->M16, Ø17.5->M20, Ø21->M24, Ø26.5->M30",
+      "oneOf": [
+        {
+          "const": "auto",
+          "title": "Auto Recommend (from selected hole diameter)"
+        },
+        {
+          "const": "M3",
+          "title": "M3"
+        },
+        {
+          "const": "M4",
+          "title": "M4"
+        },
+        {
+          "const": "M5",
+          "title": "M5"
+        },
+        {
+          "const": "M6",
+          "title": "M6"
+        },
+        {
+          "const": "M8",
+          "title": "M8"
+        },
+        {
+          "const": "M10",
+          "title": "M10"
+        },
+        {
+          "const": "M12",
+          "title": "M12"
+        },
+        {
+          "const": "M16",
+          "title": "M16"
+        },
+        {
+          "const": "M20",
+          "title": "M20"
+        },
+        {
+          "const": "M24",
+          "title": "M24"
+        },
+        {
+          "const": "M30",
+          "title": "M30"
+        }
+      ],
+      "default": "auto"
+    },
+    "grip_thickness_make": {
+      "type": "number",
+      "title": "Grip Thickness t (mm, used when bottom face is omitted)",
+      "minimum": 1,
+      "maximum": 200,
+      "default": 20
+    },
+    "length_mode_make": {
+      "type": "string",
+      "title": "Bolt Length Selection",
+      "oneOf": [
+        {
+          "const": "auto",
+          "title": "Auto Standard Length (Eye bolt uses KS B 1033 fixed length)"
+        },
+        {
+          "const": "manual",
+          "title": "Manual Length"
+        }
+      ],
+      "default": "auto"
+    },
+    "manual_length": {
+      "type": "number",
+      "title": "Manual Bolt Length L (mm)",
+      "x-solidcraft-visible-when": {
+        "field": "length_mode",
+        "eq": "manual"
+      },
+      "minimum": 4,
+      "maximum": 400,
+      "default": 35
+    },
+    "washer_make": {
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "none",
+          "title": "None"
+        },
+        {
+          "const": "plain",
+          "title": "Plain Washer (JIS B 1256)"
+        },
+        {
+          "const": "spring",
+          "title": "Spring Lock Washer (JIS B 1251)"
+        },
+        {
+          "const": "plain_spring",
+          "title": "Plain + Spring Washer"
+        }
+      ]
+    },
+    "washer_edit": {
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "keep",
+          "title": "Keep (No change)"
+        },
+        {
+          "const": "none",
+          "title": "None"
+        },
+        {
+          "const": "plain",
+          "title": "Plain Washer (JIS B 1256)"
+        },
+        {
+          "const": "spring",
+          "title": "Spring Lock Washer (JIS B 1251)"
+        },
+        {
+          "const": "plain_spring",
+          "title": "Plain + Spring Washer"
+        }
+      ],
+      "default": "keep"
+    },
+    "nut_type_make": {
+      "type": "string",
+      "title": "Nut Type",
+      "x-solidcraft-visible-when": {
+        "all": [
+          {
+            "field": "assembly_type",
+            "eq": "through"
+          },
+          {
+            "field": "head_type",
+            "in": [
+              "hex",
+              "flange",
+              "socket",
+              "button",
+              "low",
+              "ultralow",
+              "pan",
+              "truss",
+              "csk",
+              "eyebolt"
+            ]
+          }
+        ]
+      },
+      "oneOf": [
+        {
+          "const": "type1",
+          "title": "Hex Nut Style 1 (JIS B 1181 Standard)"
+        },
+        {
+          "const": "type3",
+          "title": "Hex Jam Nut Style 3 (JIS B 1181 Thin)"
+        },
+        {
+          "const": "nyloc",
+          "title": "Nylon Lock Nut (DIN 985)"
+        },
+        {
+          "const": "none",
+          "title": "No Nut"
+        }
+      ],
+      "default": "type1"
+    },
+    "tap_depth_factor_make": {
+      "type": "number",
+      "title": "Thread Engagement Factor (e.g., 1.5 = 1.5D)",
+      "x-solidcraft-visible-when": {
+        "field": "assembly_type",
+        "eq": "tapped"
+      },
+      "minimum": 1.0,
+      "maximum": 3.0,
+      "default": 1.5
+    },
+    "thread_mode_make": {
+      "type": "string",
+      "title": "Thread Modeling (solid.thread)",
+      "oneOf": [
+        {
+          "const": "auto",
+          "title": "Standard Thread (Partial if long, full if short)"
+        },
+        {
+          "const": "full",
+          "title": "Full Thread"
+        },
+        {
+          "const": "none",
+          "title": "No Thread (Faster build)"
+        }
+      ],
+      "default": "none"
+    },
+    "include_chamfer_make": {
+      "type": "boolean",
+      "title": "Apply 30 deg Hex Chamfer & Round Details",
+      "default": true
+    },
+    "use_component_make": {
+      "type": "boolean",
+      "title": "Create as Assembly Component (Recommended — supports IFX Edit)",
+      "description": "Groups bolt, washers, and nut into an assembly component with metadata so you can modify them later with 'Edit KS/JIS Fastener'.",
+      "default": true
+    },
+    "merge_set_body_make": {
+      "type": "boolean",
+      "title": "Merge Fastener Set into Single Solid Body (OFF: keep individual parts)",
+      "default": false
+    },
+    "cut_holes_make": {
+      "type": "boolean",
+      "title": "Auto-Cut Standard Holes in Target Body",
+      "default": false
+    },
+    "tap_hole_depth_mode_make": {
+      "type": "string",
+      "title": "Tapped Hole Depth Mode (Blind / Through)",
+      "description": "Blind stops the tapped drill hole at bolt engagement depth + 2.5P clearance; Through cuts completely through the target body.",
+      "x-solidcraft-visible-when": {
+        "all": [
+          {
+            "field": "assembly_type",
+            "eq": "tapped"
+          },
+          {
+            "field": "cut_holes",
+            "eq": true
+          }
+        ]
+      },
+      "oneOf": [
+        {
+          "const": "blind",
+          "title": "Blind Hole (Effective Depth + 2.5P Clearance)"
+        },
+        {
+          "const": "through",
+          "title": "Through Hole"
+        }
+      ],
+      "default": "blind"
+    },
+    "tap_drill_tip_make": {
+      "type": "boolean",
+      "title": "Add 118 deg Drill Tip Cone at Blind Tap Bottom",
+      "description": "Adds a standard 118-degree twist drill conical bottom below the cylindrical blind tapped hole depth.",
+      "x-solidcraft-visible-when": {
+        "all": [
+          {
+            "field": "assembly_type",
+            "eq": "tapped"
+          },
+          {
+            "field": "cut_holes",
+            "eq": true
+          },
+          {
+            "field": "tap_hole_depth_mode",
+            "eq": "blind"
+          }
+        ]
+      },
+      "default": true
+    },
+    "cut_counterbore_make": {
+      "type": "boolean",
+      "title": "Cut Counterbore for Socket / Low Head",
+      "x-solidcraft-visible-when": {
+        "all": [
+          {
+            "field": "head_type",
+            "in": [
+              "socket",
+              "low"
+            ]
+          },
+          {
+            "field": "cut_holes",
+            "eq": true
+          }
+        ]
+      },
+      "default": true
+    },
+    "cb_dia_extra_make": {
+      "type": "number",
+      "title": "Counterbore Diameter Extra Clearance (mm)",
+      "description": "Additional diameter clearance (mm) added to the KS/JIS standard counterbore diameter (washer-aware). 0.0 mm uses the exact standard.",
+      "x-solidcraft-visible-when": {
+        "all": [
+          {
+            "field": "head_type",
+            "in": [
+              "socket",
+              "low"
+            ]
+          },
+          {
+            "field": "cut_holes",
+            "eq": true
+          },
+          {
+            "field": "cut_counterbore",
+            "eq": true
+          }
+        ]
+      },
+      "minimum": 0,
+      "maximum": 20,
+      "default": 0
+    },
+    "cb_depth_extra_make": {
+      "type": "number",
+      "title": "Counterbore Depth Extra Clearance (mm)",
+      "description": "Additional depth clearance (mm) added to the KS/JIS standard counterbore depth (+ top washer stack). 0.0 mm uses the exact standard.",
+      "x-solidcraft-visible-when": {
+        "all": [
+          {
+            "field": "head_type",
+            "in": [
+              "socket",
+              "low"
+            ]
+          },
+          {
+            "field": "cut_holes",
+            "eq": true
+          },
+          {
+            "field": "cut_counterbore",
+            "eq": true
+          }
+        ]
+      },
+      "minimum": 0,
+      "maximum": 20,
+      "default": 0
+    },
+    "user_slots_only": {
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "user_1",
+          "title": "My Preset 1 (Slot 1)"
+        },
+        {
+          "const": "user_2",
+          "title": "My Preset 2 (Slot 2)"
+        },
+        {
+          "const": "user_3",
+          "title": "My Preset 3 (Slot 3)"
+        },
+        {
+          "const": "user_4",
+          "title": "My Preset 4 (Slot 4)"
+        },
+        {
+          "const": "user_5",
+          "title": "My Preset 5 (Slot 5)"
+        }
+      ],
+      "default": "user_1"
+    },
+    "share_instances_make": {
+      "type": "boolean",
+      "title": "Share Identical Instances under IFX_Fasteners Subassembly (Recommended — cleaner tree & timeline)",
+      "description": "Models each unique fastener spec once (with hidden history) and places additional fasteners via occurrence.copy under IFX_Fasteners for cleaner trees, shorter timelines, and faster rendering.",
+      "x-solidcraft-visible-when": {
+        "field": "use_component",
+        "eq": true
+      },
+      "default": true
+    },
+    "part_source_make": {
+      "type": "string",
+      "title": "Part Source Mode (Built-in Standard Parts + .sc Family Table)",
+      "description": "Inserts bolts, washers, and nuts as clean assembly standard parts with zero sketches. Combines SolidCraft built-in Standard Parts and ifx-lib .sc Family Tables, with automatic shared parametric fallback.",
+      "x-solidcraft-visible-when": {
+        "field": "use_component",
+        "eq": true
+      },
+      "oneOf": [
+        {
+          "const": "hybrid_builtin_first",
+          "title": "Hybrid: Built-in Standard Parts First + .sc Family Table (Recommended)"
+        },
+        {
+          "const": "hybrid_family_first",
+          "title": "Hybrid: .sc Family Table First + Built-in Standard Parts"
+        },
+        {
+          "const": "builtin_only",
+          "title": "SolidCraft Built-in Standard Parts First (No library folder needed)"
+        },
+        {
+          "const": "family_only",
+          "title": ".sc Family Table Library Only (ifx-lib folder)"
+        },
+        {
+          "const": "parametric",
+          "title": "Parametric Modeling (Shared Instances · No file grants needed)"
+        }
+      ],
+      "default": "hybrid_builtin_first"
+    }
+  },
+  "runtime": {
+    "module": "fastener.wasm",
+    "entries": [
+      {
+        "name": "make-fastener",
+        "effect": "edit",
+        "input_schema": {
+          "type": "object",
+          "x-solidcraft-icon": "icons/ifx.svg",
+          "x-solidcraft-field-order": "declared",
+          "x-solidcraft-sections": "collapsible",
+          "properties": {
+            "summary": {
+              "title": "Live Recommendation",
+              "description": "Displays the auto-recommended fastener size, length, and counterbore spec in real time based on selected hole diameter and plate thickness.",
+              "type": "string",
+              "maxLength": 200,
+              "x-solidcraft-enabled-when": {
+                "not": {
+                  "all": []
+                }
+              },
+              "default": "Select a sketch circle/point, face center, circular hole, or edge",
+              "x-solidcraft-section": "1. Placement"
+            },
+            "hole_edges": {
+              "$ref": "#/$defs/pick_geom",
+              "title": "1. Sketch Circle/Point · Face Center · Hole/Straight Edge",
+              "description": "Select a sketch circle/point, planar face (auto-snaps to Face Center with coordinate readout), cylindrical hole wall (auto open-mouth detection), hole edge, or straight edge (snaps to nearest end and aligns bolt axis along the edge)."
+            },
+            "top_face": {
+              "$ref": "#/$defs/pick_face",
+              "title": "2. Head Seating Face (Top Face — optional)"
+            },
+            "bottom_face": {
+              "$ref": "#/$defs/pick_face",
+              "title": "3. Nut Seating Face (Bottom Face — optional, auto-sets direction & grip)",
+              "x-solidcraft-visible-when": {
+                "field": "assembly_type",
+                "eq": "through"
+              }
+            },
+            "flip_hole_edges": {
+              "$ref": "#/$defs/pick_geom",
+              "title": "4. Individually Flipped Holes/Points/Faces (Optional)",
+              "description": "Click any hole, sketch point, face, or edge vertex from step 1 that faces the wrong way to flip only that fastener by 180 deg without duplicates."
+            },
+            "flip_direction": {
+              "type": "boolean",
+              "title": "Flip Direction (Invert default insertion side)",
+              "default": false
+            },
+            "face_pick_mode": {
+              "type": "string",
+              "title": "Planar Face Placement Mode (for Face selection in slot 1/4)",
+              "description": "Choose whether selecting a planar face places the fastener at the face center or at the clicked point. (Cylindrical faces always use axis center.)",
+              "oneOf": [
+                {
+                  "const": "center",
+                  "title": "Face Center (Default)"
+                },
+                {
+                  "const": "click",
+                  "title": "Click Point"
+                }
+              ],
+              "default": "center"
+            },
+            "preset": {
+              "type": "string",
+              "title": "Fastener Preset (6 Built-in · My Presets 1-5)",
+              "description": "Choose a built-in engineering preset or a saved custom preset (1-5) from user-storage to auto-populate bolt, washer, nut, and hole cutting options.",
+              "x-solidcraft-section": "2. Preset & Fastener Spec",
+              "oneOf": [
+                {
+                  "const": "custom",
+                  "title": "Custom (Manual)"
+                },
+                {
+                  "const": "machinery_shcs",
+                  "title": "Machinery & Jig (Socket Through + CBore)"
+                },
+                {
+                  "const": "machinery_tap",
+                  "title": "Frame Tapped (Socket Blind 118 deg + CBore)"
+                },
+                {
+                  "const": "plate_flange",
+                  "title": "Sheet/Profile (Flange + Nyloc Nut)"
+                },
+                {
+                  "const": "cover_csk",
+                  "title": "Cover/Panel (Countersunk + Blind Tap/CSK)"
+                },
+                {
+                  "const": "light_pan",
+                  "title": "Electronics/Bracket (Pan Head + Tapped)"
+                },
+                {
+                  "const": "heavy_hex",
+                  "title": "Heavy Structural (Hex + Top/Bottom Washers)"
+                },
+                {
+                  "const": "user_1",
+                  "title": "* My Preset 1 (User Saved)"
+                },
+                {
+                  "const": "user_2",
+                  "title": "* My Preset 2 (User Saved)"
+                },
+                {
+                  "const": "user_3",
+                  "title": "* My Preset 3 (User Saved)"
+                },
+                {
+                  "const": "user_4",
+                  "title": "* My Preset 4 (User Saved)"
+                },
+                {
+                  "const": "user_5",
+                  "title": "* My Preset 5 (User Saved)"
+                }
+              ],
+              "default": "custom"
+            },
+            "assembly_type": {
+              "$ref": "#/$defs/assembly_type_make",
+              "x-solidcraft-defaults": [
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "machinery_shcs"
+                  },
+                  "value": "through"
+                },
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "machinery_tap"
+                  },
+                  "value": "tapped"
+                },
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "plate_flange"
+                  },
+                  "value": "through"
+                },
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "cover_csk"
+                  },
+                  "value": "tapped"
+                },
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "light_pan"
+                  },
+                  "value": "tapped"
+                },
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "heavy_hex"
+                  },
+                  "value": "through"
+                }
+              ]
+            },
+            "head_type": {
+              "$ref": "#/$defs/head_type_make",
+              "x-solidcraft-defaults": [
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "machinery_shcs"
+                  },
+                  "value": "socket"
+                },
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "machinery_tap"
+                  },
+                  "value": "socket"
+                },
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "plate_flange"
+                  },
+                  "value": "flange"
+                },
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "cover_csk"
+                  },
+                  "value": "csk"
+                },
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "light_pan"
+                  },
+                  "value": "pan"
+                },
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "heavy_hex"
+                  },
+                  "value": "hex"
+                }
+              ]
+            },
+            "drive_type": {
+              "$ref": "#/$defs/drive_type_make",
+              "x-solidcraft-defaults": [
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "cover_csk"
+                  },
+                  "value": "phillips"
+                },
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "light_pan"
+                  },
+                  "value": "phillips"
+                }
+              ]
+            },
+            "eye_ring_rot": {
+              "$ref": "#/$defs/eye_ring_rot_make"
+            },
+            "size": {
+              "$ref": "#/$defs/size_make"
+            },
+            "grip_thickness": {
+              "$ref": "#/$defs/grip_thickness_make"
+            },
+            "length_mode": {
+              "$ref": "#/$defs/length_mode_make"
+            },
+            "manual_length": {
+              "$ref": "#/$defs/manual_length"
+            },
+            "thread_mode": {
+              "$ref": "#/$defs/thread_mode_make",
+              "x-solidcraft-section": "3. Thread, Washers & Nut"
+            },
+            "finish": {
+              "type": "string",
+              "title": "Material / PBR Finish",
+              "description": "Assigns physical material density and Starter PBR appearance to created fasteners.",
+              "oneOf": [
+                {
+                  "const": "auto",
+                  "title": "Auto by Head Type (Steel / Stainless)"
+                },
+                {
+                  "const": "scm435_black",
+                  "title": "Alloy Steel SCM435 (Black Oxide)"
+                },
+                {
+                  "const": "steel_zinc",
+                  "title": "Carbon Steel (Zinc Plated)"
+                },
+                {
+                  "const": "sus304",
+                  "title": "Stainless Steel (SUS304)"
+                },
+                {
+                  "const": "brass",
+                  "title": "Brass (C3604)"
+                },
+                {
+                  "const": "titanium",
+                  "title": "Titanium (Grade 5)"
+                }
+              ],
+              "default": "auto"
+            },
+            "top_washer": {
+              "$ref": "#/$defs/washer_make",
+              "title": "Top Washer (Bolt Head Side)",
+              "x-solidcraft-visible-when": {
+                "field": "head_type",
+                "in": [
+                  "hex",
+                  "socket",
+                  "button",
+                  "low",
+                  "ultralow",
+                  "pan",
+                  "truss"
+                ]
+              },
+              "default": "none",
+              "x-solidcraft-defaults": [
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "machinery_shcs"
+                  },
+                  "value": "none"
+                },
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "machinery_tap"
+                  },
+                  "value": "none"
+                },
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "light_pan"
+                  },
+                  "value": "none"
+                },
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "heavy_hex"
+                  },
+                  "value": "plain"
+                }
+              ]
+            },
+            "bottom_washer": {
+              "$ref": "#/$defs/washer_make",
+              "title": "Bottom Washer (Nut Side)",
+              "x-solidcraft-visible-when": {
+                "all": [
+                  {
+                    "field": "assembly_type",
+                    "eq": "through"
+                  },
+                  {
+                    "field": "head_type",
+                    "in": [
+                      "hex",
+                      "flange",
+                      "socket",
+                      "button",
+                      "low",
+                      "ultralow",
+                      "pan",
+                      "truss",
+                      "csk",
+                      "eyebolt"
+                    ]
+                  }
+                ]
+              },
+              "default": "plain_spring",
+              "x-solidcraft-defaults": [
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "machinery_shcs"
+                  },
+                  "value": "plain_spring"
+                },
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "plate_flange"
+                  },
+                  "value": "none"
+                },
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "heavy_hex"
+                  },
+                  "value": "plain_spring"
+                }
+              ]
+            },
+            "nut_type": {
+              "$ref": "#/$defs/nut_type_make",
+              "x-solidcraft-defaults": [
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "machinery_shcs"
+                  },
+                  "value": "type1"
+                },
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "plate_flange"
+                  },
+                  "value": "nyloc"
+                },
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "heavy_hex"
+                  },
+                  "value": "type1"
+                }
+              ]
+            },
+            "tap_depth_factor": {
+              "$ref": "#/$defs/tap_depth_factor_make"
+            },
+            "cut_holes": {
+              "$ref": "#/$defs/cut_holes_make",
+              "x-solidcraft-section": "4. Hole & Counterbore",
+              "x-solidcraft-defaults": [
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "machinery_shcs"
+                  },
+                  "value": true
+                },
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "machinery_tap"
+                  },
+                  "value": true
+                },
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "plate_flange"
+                  },
+                  "value": false
+                },
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "cover_csk"
+                  },
+                  "value": true
+                },
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "light_pan"
+                  },
+                  "value": false
+                },
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "heavy_hex"
+                  },
+                  "value": false
+                }
+              ]
+            },
+            "tap_hole_depth_mode": {
+              "$ref": "#/$defs/tap_hole_depth_mode_make",
+              "x-solidcraft-defaults": [
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "machinery_tap"
+                  },
+                  "value": "blind"
+                },
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "cover_csk"
+                  },
+                  "value": "blind"
+                }
+              ]
+            },
+            "tap_drill_tip": {
+              "$ref": "#/$defs/tap_drill_tip_make",
+              "x-solidcraft-defaults": [
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "machinery_tap"
+                  },
+                  "value": true
+                },
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "cover_csk"
+                  },
+                  "value": true
+                }
+              ]
+            },
+            "cut_counterbore": {
+              "$ref": "#/$defs/cut_counterbore_make",
+              "x-solidcraft-defaults": [
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "machinery_shcs"
+                  },
+                  "value": true
+                },
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "machinery_tap"
+                  },
+                  "value": true
+                }
+              ]
+            },
+            "cb_dia_extra": {
+              "$ref": "#/$defs/cb_dia_extra_make"
+            },
+            "cb_depth_extra": {
+              "$ref": "#/$defs/cb_depth_extra_make"
+            },
+            "cb_spec_preview": {
+              "type": "string",
+              "title": "Applied Counterbore Spec (Dia x Depth)",
+              "description": "Live preview of the actual counterbore diameter and depth calculated from size, top washer, and extra clearances.",
+              "maxLength": 200,
+              "x-solidcraft-visible-when": {
+                "all": [
+                  {
+                    "field": "head_type",
+                    "in": [
+                      "socket",
+                      "low"
+                    ]
+                  },
+                  {
+                    "field": "cut_holes",
+                    "eq": true
+                  },
+                  {
+                    "field": "cut_counterbore",
+                    "eq": true
+                  }
+                ]
+              },
+              "x-solidcraft-enabled-when": {
+                "not": {
+                  "all": []
+                }
+              },
+              "default": "Select a hole to preview standard counterbore diameter & depth"
+            },
+            "include_chamfer": {
+              "$ref": "#/$defs/include_chamfer_make",
+              "x-solidcraft-section": "5. Assembly & Save Preset"
+            },
+            "use_component": {
+              "$ref": "#/$defs/use_component_make"
+            },
+            "part_source": {
+              "$ref": "#/$defs/part_source_make"
+            },
+            "share_instances": {
+              "$ref": "#/$defs/share_instances_make"
+            },
+            "merge_set_body": {
+              "$ref": "#/$defs/merge_set_body_make"
+            },
+            "group_timeline": {
+              "type": "boolean",
+              "title": "Group into Timeline Folder (auto-groups cut holes & root fasteners)",
+              "default": true
+            },
+            "flip_u": {
+              "type": "boolean",
+              "title": "Flip Horizontal Axis (U / X mirror correction)",
+              "default": false,
+              "x-solidcraft-visible-when": {
+                "field": "use_component",
+                "eq": false
+              }
+            },
+            "flip_v": {
+              "type": "boolean",
+              "title": "Flip Vertical Axis (V / Z mirror correction)",
+              "default": false,
+              "x-solidcraft-visible-when": {
+                "field": "use_component",
+                "eq": false
+              }
+            },
+            "save_to_slot": {
+              "type": "string",
+              "title": "Also Save Current Settings to My Preset Slot (Optional)",
+              "description": "Pick a slot (1-5) to save your current fastener settings persistently into user-storage when running.",
+              "oneOf": [
+                {
+                  "const": "none",
+                  "title": "Do not save"
+                },
+                {
+                  "const": "user_1",
+                  "title": "Save to My Preset 1"
+                },
+                {
+                  "const": "user_2",
+                  "title": "Save to My Preset 2"
+                },
+                {
+                  "const": "user_3",
+                  "title": "Save to My Preset 3"
+                },
+                {
+                  "const": "user_4",
+                  "title": "Save to My Preset 4"
+                },
+                {
+                  "const": "user_5",
+                  "title": "Save to My Preset 5"
+                }
+              ],
+              "default": "none"
+            },
+            "save_preset_name": {
+              "type": "string",
+              "title": "Preset Name to Save (e.g. Aluminum Jig M6)",
+              "maxLength": 48,
+              "x-solidcraft-visible-when": {
+                "field": "save_to_slot",
+                "in": [
+                  "user_1",
+                  "user_2",
+                  "user_3",
+                  "user_4",
+                  "user_5"
+                ]
+              },
+              "default": ""
+            }
+          },
+          "required": [
+            "assembly_type",
+            "head_type",
+            "size"
+          ]
+        },
+        "dialog_hook": true,
+        "slots": [
+          {
+            "kind": "menu",
+            "name": "KS/JIS Fastener (IFX)"
+          },
+          {
+            "kind": "ribbon",
+            "name": "KS/JIS Fastener (IFX)"
+          }
+        ]
+      },
+      {
+        "name": "edit-fastener",
+        "effect": "edit",
+        "input_schema": {
+          "type": "object",
+          "x-solidcraft-icon": "icons/edit.svg",
+          "x-solidcraft-field-order": "declared",
+          "x-solidcraft-sections": "collapsible",
+          "properties": {
+            "summary": {
+              "title": "Selected Fastener Info",
+              "description": "Click one or more placed IFX bolts, washers, or nuts to preview current specs and pending edits in real time.",
+              "type": "string",
+              "maxLength": 220,
+              "x-solidcraft-enabled-when": {
+                "not": {
+                  "all": []
+                }
+              },
+              "default": "Click IFX bolt, washer, or nut components to edit",
+              "x-solidcraft-section": "1. Target Selection"
+            },
+            "selection": {
+              "type": "array",
+              "title": "Select Fastener Parts to Edit (multi-select supported)",
+              "description": "Select one or more bodies, faces, or edges belonging to IFX assembly components to batch-update direction or specs.",
+              "x-solidcraft-selection": {
+                "version": 1,
+                "accept": [
+                  "body",
+                  "face",
+                  "edge"
+                ]
+              }
+            },
+            "edit_scope": {
+              "type": "string",
+              "title": "Edit Scope (Selected Only / All Same Spec)",
+              "description": "Choose whether to update only the picked fastener instance(s) or batch-update every instance sharing the same fastener definition.",
+              "oneOf": [
+                {
+                  "const": "selected",
+                  "title": "Selected fastener(s) only (individual)"
+                },
+                {
+                  "const": "same_spec",
+                  "title": "All instances of same spec (batch shared)"
+                }
+              ],
+              "default": "selected"
+            },
+            "assembly_type": {
+              "type": "string",
+              "title": "Change Fastening Type",
+              "oneOf": [
+                {
+                  "const": "keep",
+                  "title": "Keep (No change)",
+                  "x-solidcraft-icon": "icons/edit.svg"
+                },
+                {
+                  "const": "through",
+                  "title": "Through Bolt (Bolt + Nut)",
+                  "x-solidcraft-icon": "icons/through.svg"
+                },
+                {
+                  "const": "tapped",
+                  "title": "Tapped Hole (Threaded)",
+                  "x-solidcraft-icon": "icons/tapped.svg"
+                }
+              ],
+              "default": "keep",
+              "x-solidcraft-section": "2. Spec & Length"
+            },
+            "head_type": {
+              "type": "string",
+              "title": "Change Bolt / Screw Type",
+              "oneOf": [
+                {
+                  "const": "keep",
+                  "title": "Keep (No change)",
+                  "x-solidcraft-icon": "icons/edit.svg"
+                },
+                {
+                  "const": "hex",
+                  "title": "Hex Bolt (JIS B 1180)",
+                  "x-solidcraft-icon": "icons/hex.svg"
+                },
+                {
+                  "const": "flange",
+                  "title": "Flange Hex Bolt (JIS B 1189)",
+                  "x-solidcraft-icon": "icons/flange.svg"
+                },
+                {
+                  "const": "socket",
+                  "title": "Socket Head Cap Screw (JIS B 1176)",
+                  "x-solidcraft-icon": "icons/socket.svg"
+                },
+                {
+                  "const": "button",
+                  "title": "Button Head Socket Screw (ISO 7380)",
+                  "x-solidcraft-icon": "icons/button.svg"
+                },
+                {
+                  "const": "low",
+                  "title": "Low Head Socket Screw",
+                  "x-solidcraft-icon": "icons/low.svg"
+                },
+                {
+                  "const": "ultralow",
+                  "title": "Ultra-Low Head Socket Screw",
+                  "x-solidcraft-icon": "icons/ultralow.svg"
+                },
+                {
+                  "const": "pan",
+                  "title": "Pan Head Machine Screw (JIS B 1111, + / -)",
+                  "x-solidcraft-icon": "icons/pan.svg"
+                },
+                {
+                  "const": "truss",
+                  "title": "Truss Head Machine Screw (JIS B 1111, + / -)",
+                  "x-solidcraft-icon": "icons/truss.svg"
+                },
+                {
+                  "const": "csk",
+                  "title": "Countersunk Head Screw (JIS B 1111, 90 deg, + / - / Hex)",
+                  "x-solidcraft-icon": "icons/csk.svg"
+                },
+                {
+                  "const": "set_screw",
+                  "title": "Set Screw / Grub Screw (JIS B 1177, Hex / -)",
+                  "x-solidcraft-icon": "icons/setscrew.svg"
+                },
+                {
+                  "const": "eyebolt",
+                  "title": "Eye Bolt (KS B 1033 / JIS B 1168, standard length)",
+                  "x-solidcraft-icon": "icons/eyebolt.svg"
+                }
+              ],
+              "default": "keep"
+            },
+            "drive_type": {
+              "type": "string",
+              "title": "Change Drive Recess (+ / - / Hex)",
+              "oneOf": [
+                {
+                  "const": "keep",
+                  "title": "Keep (No change)"
+                },
+                {
+                  "const": "phillips",
+                  "title": "Phillips Cross (+)"
+                },
+                {
+                  "const": "slotted",
+                  "title": "Slotted (-)"
+                },
+                {
+                  "const": "hex_socket",
+                  "title": "Hex Socket"
+                }
+              ],
+              "default": "keep"
+            },
+            "eye_ring_rot": {
+              "type": "string",
+              "title": "Change Eye Bolt Ring Orientation",
+              "oneOf": [
+                {
+                  "const": "keep",
+                  "title": "Keep (No change)"
+                },
+                {
+                  "const": "0",
+                  "title": "Default (0 deg)"
+                },
+                {
+                  "const": "90",
+                  "title": "Rotated 90 deg"
+                }
+              ],
+              "default": "keep"
+            },
+            "size": {
+              "type": "string",
+              "title": "Change Nominal Size",
+              "oneOf": [
+                {
+                  "const": "keep",
+                  "title": "Keep (No change)"
+                },
+                {
+                  "const": "M3",
+                  "title": "M3"
+                },
+                {
+                  "const": "M4",
+                  "title": "M4"
+                },
+                {
+                  "const": "M5",
+                  "title": "M5"
+                },
+                {
+                  "const": "M6",
+                  "title": "M6"
+                },
+                {
+                  "const": "M8",
+                  "title": "M8"
+                },
+                {
+                  "const": "M10",
+                  "title": "M10"
+                },
+                {
+                  "const": "M12",
+                  "title": "M12"
+                },
+                {
+                  "const": "M16",
+                  "title": "M16"
+                },
+                {
+                  "const": "M20",
+                  "title": "M20"
+                },
+                {
+                  "const": "M24",
+                  "title": "M24"
+                },
+                {
+                  "const": "M30",
+                  "title": "M30"
+                }
+              ],
+              "default": "keep"
+            },
+            "grip_thickness_override": {
+              "type": "number",
+              "title": "Override Grip Thickness t (mm, 0 = keep existing)",
+              "minimum": 0,
+              "maximum": 200,
+              "default": 0
+            },
+            "length_mode": {
+              "type": "string",
+              "title": "Change Bolt Length Mode",
+              "oneOf": [
+                {
+                  "const": "keep",
+                  "title": "Keep (No change)"
+                },
+                {
+                  "const": "auto",
+                  "title": "Auto Standard Length (Eye bolt uses KS B 1033 fixed length)"
+                },
+                {
+                  "const": "manual",
+                  "title": "Manual Length"
+                }
+              ],
+              "default": "keep"
+            },
+            "manual_length": {
+              "$ref": "#/$defs/manual_length"
+            },
+            "top_washer": {
+              "$ref": "#/$defs/washer_edit",
+              "title": "Change Top Washer (Bolt Head Side)",
+              "x-solidcraft-section": "3. Washers, Nut & Direction"
+            },
+            "bottom_washer": {
+              "$ref": "#/$defs/washer_edit",
+              "title": "Change Bottom Washer (Nut Side)"
+            },
+            "nut_type": {
+              "type": "string",
+              "title": "Change Nut Type",
+              "oneOf": [
+                {
+                  "const": "keep",
+                  "title": "Keep (No change)"
+                },
+                {
+                  "const": "type1",
+                  "title": "Hex Nut Style 1 (JIS B 1181 Standard)"
+                },
+                {
+                  "const": "type3",
+                  "title": "Hex Jam Nut Style 3 (JIS B 1181 Thin)"
+                },
+                {
+                  "const": "nyloc",
+                  "title": "Nylon Lock Nut (DIN 985)"
+                },
+                {
+                  "const": "none",
+                  "title": "No Nut"
+                }
+              ],
+              "default": "keep"
+            },
+            "tap_depth_factor_override": {
+              "type": "number",
+              "title": "Override Thread Engagement Factor (0 = keep, e.g., 1.5 = 1.5D)",
+              "description": "Overrides the thread engagement depth factor (1.0D-3.0D) for tapped fasteners. Leave at 0 to keep existing value.",
+              "minimum": 0,
+              "maximum": 3.0,
+              "default": 0
+            },
+            "thread_mode": {
+              "type": "string",
+              "title": "Change Thread Modeling",
+              "oneOf": [
+                {
+                  "const": "keep",
+                  "title": "Keep (No change)"
+                },
+                {
+                  "const": "auto",
+                  "title": "Standard Thread (Partial if long, full if short)"
+                },
+                {
+                  "const": "full",
+                  "title": "Full Thread"
+                },
+                {
+                  "const": "none",
+                  "title": "No Thread (Faster build)"
+                }
+              ],
+              "default": "keep"
+            },
+            "finish": {
+              "type": "string",
+              "title": "Material / PBR Finish",
+              "description": "Assigns physical material density and Starter PBR appearance to created fasteners.",
+              "oneOf": [
+                {
+                  "const": "keep",
+                  "title": "Keep current"
+                },
+                {
+                  "const": "auto",
+                  "title": "Auto by Head Type (Steel / Stainless)"
+                },
+                {
+                  "const": "scm435_black",
+                  "title": "Alloy Steel SCM435 (Black Oxide)"
+                },
+                {
+                  "const": "steel_zinc",
+                  "title": "Carbon Steel (Zinc Plated)"
+                },
+                {
+                  "const": "sus304",
+                  "title": "Stainless Steel (SUS304)"
+                },
+                {
+                  "const": "brass",
+                  "title": "Brass (C3604)"
+                },
+                {
+                  "const": "titanium",
+                  "title": "Titanium (Grade 5)"
+                }
+              ],
+              "default": "keep"
+            },
+            "flip_direction": {
+              "type": "string",
+              "title": "Flip Fastening Direction",
+              "oneOf": [
+                {
+                  "const": "keep",
+                  "title": "Keep (Current direction)"
+                },
+                {
+                  "const": "flip",
+                  "title": "Flip 180 deg"
+                }
+              ],
+              "default": "keep"
+            },
+            "include_chamfer": {
+              "type": "string",
+              "title": "30 deg Chamfer & Round Details",
+              "oneOf": [
+                {
+                  "const": "keep",
+                  "title": "Keep"
+                },
+                {
+                  "const": "yes",
+                  "title": "Apply"
+                },
+                {
+                  "const": "no",
+                  "title": "Omit"
+                }
+              ],
+              "default": "keep"
+            },
+            "merge_set_body": {
+              "type": "string",
+              "title": "Merge into Single Solid Body",
+              "oneOf": [
+                {
+                  "const": "keep",
+                  "title": "Keep"
+                },
+                {
+                  "const": "yes",
+                  "title": "Merge into single body"
+                },
+                {
+                  "const": "no",
+                  "title": "Keep separate part bodies"
+                }
+              ],
+              "default": "keep"
+            }
+          },
+          "required": [
+            "selection"
+          ]
+        },
+        "dialog_hook": true,
+        "slots": [
+          {
+            "kind": "menu",
+            "name": "Edit KS/JIS Fastener (IFX Edit)"
+          },
+          {
+            "kind": "ribbon",
+            "name": "Edit KS/JIS Fastener (IFX Edit)"
+          }
+        ]
+      },
+      {
+        "name": "manage-presets",
+        "effect": "edit",
+        "input_schema": {
+          "type": "object",
+          "x-solidcraft-icon": "icons/preset.svg",
+          "x-solidcraft-field-order": "declared",
+          "x-solidcraft-sections": "collapsible",
+          "properties": {
+            "summary": {
+              "title": "Selected Slot Status",
+              "description": "Displays the stored name and spec for the selected user-storage@0.1 preset slot in real time.",
+              "type": "string",
+              "maxLength": 220,
+              "x-solidcraft-section": "1. Preset Slot Management",
+              "x-solidcraft-enabled-when": {
+                "not": {
+                  "all": []
+                }
+              },
+              "default": "Select a preset slot (1-5) to manage"
+            },
+            "slot": {
+              "$ref": "#/$defs/user_slots_only",
+              "title": "Preset Slot (Global Per-User Storage)"
+            },
+            "action": {
+              "type": "string",
+              "title": "Action",
+              "oneOf": [
+                {
+                  "const": "save",
+                  "title": "Save / Overwrite Preset"
+                },
+                {
+                  "const": "delete",
+                  "title": "Delete / Clear Slot"
+                }
+              ],
+              "default": "save"
+            },
+            "preset_name": {
+              "type": "string",
+              "title": "Preset Name (e.g. Aluminum Frame M6)",
+              "maxLength": 48,
+              "x-solidcraft-visible-when": {
+                "field": "action",
+                "eq": "save"
+              },
+              "default": ""
+            },
+            "assembly_type": {
+              "$ref": "#/$defs/assembly_type_make",
+              "x-solidcraft-section": "2. Fastener & Hardware",
+              "x-solidcraft-visible-when": {
+                "field": "action",
+                "eq": "save"
+              }
+            },
+            "head_type": {
+              "$ref": "#/$defs/head_type_make",
+              "x-solidcraft-visible-when": {
+                "field": "action",
+                "eq": "save"
+              }
+            },
+            "drive_type": {
+              "$ref": "#/$defs/drive_type_make",
+              "x-solidcraft-visible-when": {
+                "all": [
+                  {
+                    "field": "action",
+                    "eq": "save"
+                  },
+                  {
+                    "field": "head_type",
+                    "in": [
+                      "pan",
+                      "truss",
+                      "csk",
+                      "set_screw"
+                    ]
+                  }
+                ]
+              }
+            },
+            "eye_ring_rot": {
+              "$ref": "#/$defs/eye_ring_rot_make",
+              "x-solidcraft-visible-when": {
+                "all": [
+                  {
+                    "field": "action",
+                    "eq": "save"
+                  },
+                  {
+                    "field": "head_type",
+                    "eq": "eyebolt"
+                  }
+                ]
+              }
+            },
+            "size": {
+              "$ref": "#/$defs/size_make",
+              "x-solidcraft-visible-when": {
+                "field": "action",
+                "eq": "save"
+              }
+            },
+            "grip_thickness": {
+              "$ref": "#/$defs/grip_thickness_make",
+              "x-solidcraft-visible-when": {
+                "field": "action",
+                "eq": "save"
+              }
+            },
+            "length_mode": {
+              "$ref": "#/$defs/length_mode_make",
+              "x-solidcraft-visible-when": {
+                "field": "action",
+                "eq": "save"
+              }
+            },
+            "manual_length": {
+              "$ref": "#/$defs/manual_length",
+              "x-solidcraft-visible-when": {
+                "all": [
+                  {
+                    "field": "action",
+                    "eq": "save"
+                  },
+                  {
+                    "field": "length_mode",
+                    "eq": "manual"
+                  }
+                ]
+              }
+            },
+            "thread_mode": {
+              "$ref": "#/$defs/thread_mode_make",
+              "x-solidcraft-visible-when": {
+                "field": "action",
+                "eq": "save"
+              }
+            },
+            "top_washer": {
+              "$ref": "#/$defs/washer_make",
+              "title": "Top Washer (Bolt Head Side)",
+              "x-solidcraft-visible-when": {
+                "all": [
+                  {
+                    "field": "action",
+                    "eq": "save"
+                  },
+                  {
+                    "field": "head_type",
+                    "in": [
+                      "hex",
+                      "socket",
+                      "button",
+                      "low",
+                      "ultralow",
+                      "pan",
+                      "truss"
+                    ]
+                  }
+                ]
+              },
+              "default": "none"
+            },
+            "bottom_washer": {
+              "$ref": "#/$defs/washer_make",
+              "title": "Bottom Washer (Nut Side)",
+              "x-solidcraft-visible-when": {
+                "all": [
+                  {
+                    "field": "action",
+                    "eq": "save"
+                  },
+                  {
+                    "field": "assembly_type",
+                    "eq": "through"
+                  },
+                  {
+                    "field": "head_type",
+                    "in": [
+                      "hex",
+                      "flange",
+                      "socket",
+                      "button",
+                      "low",
+                      "ultralow",
+                      "pan",
+                      "truss",
+                      "csk",
+                      "eyebolt"
+                    ]
+                  }
+                ]
+              },
+              "default": "plain_spring"
+            },
+            "nut_type": {
+              "$ref": "#/$defs/nut_type_make",
+              "x-solidcraft-visible-when": {
+                "all": [
+                  {
+                    "field": "action",
+                    "eq": "save"
+                  },
+                  {
+                    "field": "assembly_type",
+                    "eq": "through"
+                  },
+                  {
+                    "field": "head_type",
+                    "in": [
+                      "hex",
+                      "flange",
+                      "socket",
+                      "button",
+                      "low",
+                      "ultralow",
+                      "pan",
+                      "truss",
+                      "csk",
+                      "eyebolt"
+                    ]
+                  }
+                ]
+              }
+            },
+            "tap_depth_factor": {
+              "$ref": "#/$defs/tap_depth_factor_make",
+              "x-solidcraft-visible-when": {
+                "all": [
+                  {
+                    "field": "action",
+                    "eq": "save"
+                  },
+                  {
+                    "field": "assembly_type",
+                    "eq": "tapped"
+                  }
+                ]
+              }
+            },
+            "cut_holes": {
+              "$ref": "#/$defs/cut_holes_make",
+              "x-solidcraft-section": "3. Hole Cutting & Assembly",
+              "x-solidcraft-visible-when": {
+                "field": "action",
+                "eq": "save"
+              }
+            },
+            "tap_hole_depth_mode": {
+              "$ref": "#/$defs/tap_hole_depth_mode_make",
+              "x-solidcraft-visible-when": {
+                "all": [
+                  {
+                    "field": "action",
+                    "eq": "save"
+                  },
+                  {
+                    "field": "assembly_type",
+                    "eq": "tapped"
+                  },
+                  {
+                    "field": "cut_holes",
+                    "eq": true
+                  }
+                ]
+              }
+            },
+            "tap_drill_tip": {
+              "$ref": "#/$defs/tap_drill_tip_make",
+              "x-solidcraft-visible-when": {
+                "all": [
+                  {
+                    "field": "action",
+                    "eq": "save"
+                  },
+                  {
+                    "field": "assembly_type",
+                    "eq": "tapped"
+                  },
+                  {
+                    "field": "cut_holes",
+                    "eq": true
+                  },
+                  {
+                    "field": "tap_hole_depth_mode",
+                    "eq": "blind"
+                  }
+                ]
+              }
+            },
+            "cut_counterbore": {
+              "$ref": "#/$defs/cut_counterbore_make",
+              "x-solidcraft-visible-when": {
+                "all": [
+                  {
+                    "field": "action",
+                    "eq": "save"
+                  },
+                  {
+                    "field": "head_type",
+                    "in": [
+                      "socket",
+                      "low"
+                    ]
+                  },
+                  {
+                    "field": "cut_holes",
+                    "eq": true
+                  }
+                ]
+              }
+            },
+            "cb_dia_extra": {
+              "$ref": "#/$defs/cb_dia_extra_make",
+              "x-solidcraft-visible-when": {
+                "all": [
+                  {
+                    "field": "action",
+                    "eq": "save"
+                  },
+                  {
+                    "field": "head_type",
+                    "in": [
+                      "socket",
+                      "low"
+                    ]
+                  },
+                  {
+                    "field": "cut_holes",
+                    "eq": true
+                  },
+                  {
+                    "field": "cut_counterbore",
+                    "eq": true
+                  }
+                ]
+              }
+            },
+            "cb_depth_extra": {
+              "$ref": "#/$defs/cb_depth_extra_make",
+              "x-solidcraft-visible-when": {
+                "all": [
+                  {
+                    "field": "action",
+                    "eq": "save"
+                  },
+                  {
+                    "field": "head_type",
+                    "in": [
+                      "socket",
+                      "low"
+                    ]
+                  },
+                  {
+                    "field": "cut_holes",
+                    "eq": true
+                  },
+                  {
+                    "field": "cut_counterbore",
+                    "eq": true
+                  }
+                ]
+              }
+            },
+            "include_chamfer": {
+              "$ref": "#/$defs/include_chamfer_make",
+              "x-solidcraft-visible-when": {
+                "field": "action",
+                "eq": "save"
+              }
+            },
+            "use_component": {
+              "$ref": "#/$defs/use_component_make",
+              "x-solidcraft-visible-when": {
+                "field": "action",
+                "eq": "save"
+              }
+            },
+            "part_source": {
+              "$ref": "#/$defs/part_source_make",
+              "x-solidcraft-visible-when": {
+                "all": [
+                  {
+                    "field": "action",
+                    "eq": "save"
+                  },
+                  {
+                    "field": "use_component",
+                    "eq": true
+                  }
+                ]
+              }
+            },
+            "share_instances": {
+              "$ref": "#/$defs/share_instances_make",
+              "x-solidcraft-visible-when": {
+                "all": [
+                  {
+                    "field": "action",
+                    "eq": "save"
+                  },
+                  {
+                    "field": "use_component",
+                    "eq": true
+                  }
+                ]
+              }
+            },
+            "merge_set_body": {
+              "$ref": "#/$defs/merge_set_body_make",
+              "x-solidcraft-visible-when": {
+                "field": "action",
+                "eq": "save"
+              }
+            }
+          },
+          "required": [
+            "slot",
+            "action"
+          ]
+        },
+        "dialog_hook": true,
+        "slots": [
+          {
+            "kind": "menu",
+            "name": "KS/JIS Preset Manager (IFX Presets)"
+          },
+          {
+            "kind": "ribbon",
+            "name": "KS/JIS Preset Manager (IFX Presets)"
+          }
+        ]
+      },
+      {
+        "name": "refresh-bom",
+        "kind": "command",
+        "effect": "read",
+        "slots": [],
+        "input_schema": {
+          "type": "object",
+          "title": "Refresh Fastener BOM",
+          "description": "Reads active assembly fasteners and updates the KS/JIS Fastener BOM panel.",
+          "properties": {}
+        }
+      }
+    ],
+    "commands": [
+      "inspect.measure",
+      "solid.cylinder",
+      "solid.cone",
+      "solid.sphere",
+      "solid.box",
+      "solid.extrude",
+      "solid.pipe",
+      "solid.combine",
+      "solid.fillet",
+      "solid.thread",
+      "sketch.create",
+      "sketch.circle.center",
+      "sketch.draw.dimensioned",
+      "sketch.polygon.circumscribed",
+      "sketch.constraint.horizontal_vertical",
+      "sketch.finish",
+      "timeline.group",
+      "component.create",
+      "component.activate",
+      "component.list",
+      "component.metadata",
+      "component.metadata.set",
+      "component.delete",
+      "document.inspect",
+      "occurrence.move",
+      "model.faces",
+      "model.edges",
+      "inspect.classify_points",
+      "sketch.inspect",
+      "timeline.inspect",
+      "occurrence.ground",
+      "component.capture_position",
+      "solid.move",
+      "occurrence.copy",
+      "occurrence.properties",
+      "component.hide_history",
+      "select.set",
+      "selection.delete",
+      "parts.library",
+      "parts.insert",
+      "parts.resize",
+      "component.insert_design",
+      "component.relink",
+      "plugin.preview",
+      "solid.hole",
+      "material.assign",
+      "appearance.assign",
+      "component.properties"
+    ],
+    "limits": {
+      "fuel": 50000000000,
+      "memory_mib": 128,
+      "deadline_ms": 30000
+    },
+    "permissions": {
+      "files": [
+        {
+          "name": "ifx-lib",
+          "read": true,
+          "write": false
+        }
+      ],
+      "clock": false,
+      "command_groups": [
+        "file"
+      ]
+    },
+    "listeners": [
+      {
+        "entry": "refresh-bom",
+        "on": [
+          "design.changed"
+        ]
+      }
+    ],
+    "ui": {
+      "ui_version": 1,
+      "panels": [
+        {
+          "id": "ifx-bom",
+          "title": "KS/JIS Fastener BOM",
+          "zones": [
+            "right",
+            "bottom"
+          ],
+          "layout": {
+            "file": "layouts/ifx-bom.json"
+          }
+        }
+      ],
+      "workspaces": []
+    }
+  },
+  "updates": {
+    "github": "nihaou/ks-jis-ifx"
+  }
+}

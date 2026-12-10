@@ -1,0 +1,19 @@
+{
+  "entry": "refresh-bom",
+  "description": "Refresh docked KS/JIS Fastener BOM panel on placed_ifx assembly",
+  "design": "fixtures/placed_ifx.sc",
+  "params": {},
+  "expect": {
+    "reply": {
+      "result": {
+        "status": "ok",
+        "panel": "ifx-bom",
+        "total_sets": 1,
+        "total_parts": 3,
+        "bom_row_count": 3,
+        "total_mass_g": 21.07
+      }
+    },
+    "tolerance": 0.05
+  }
+}

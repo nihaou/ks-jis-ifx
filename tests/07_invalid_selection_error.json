@@ -1,0 +1,14 @@
+{
+  "entry": "make-fastener",
+  "description": "Unsupported fastener size fails safely with invalid_input error",
+  "design": "fixtures/plate_holes.sc",
+  "params": {
+    "hole_edges": [{"kind": "face", "body": "TopPlate", "point": [30.0, 30.0, 12.0]}],
+    "assembly_type": "through",
+    "head_type": "socket",
+    "size": "M999"
+  },
+  "expect": {
+    "error": "invalid_input"
+  }
+}

@@ -1,0 +1,2242 @@
+{
+  "id": "ks-jis-ifx",
+  "name": "KS·JIS 지능형 체결 (IFX)",
+  "version": "0.15.1",
+  "min_host_version": "0.55.0",
+  "description": "Creo IFX 스타일 KS·JIS 체결 플러그인: 내장 표준 부품, .sc 패밀리 테이블(reuse:true), 라이브러리 자동 생성기, 공유 파라메트릭 하이브리드 지원.",
+  "capabilities": [
+    "commands@0.2",
+    "dialog@0.1",
+    "user-storage@0.1",
+    "design@0.1",
+    "ui@0.1"
+  ],
+  "$defs": {
+    "pick_geom": {
+      "type": "array",
+      "x-solidcraft-selection": {
+        "version": 1,
+        "accept": [
+          "sketch_curve",
+          "sketch_point",
+          "edge",
+          "face"
+        ]
+      }
+    },
+    "pick_face": {
+      "type": "array",
+      "maxItems": 1,
+      "x-solidcraft-selection": {
+        "version": 1,
+        "accept": [
+          "face"
+        ]
+      }
+    },
+    "assembly_type_make": {
+      "type": "string",
+      "title": "체결 방식",
+      "oneOf": [
+        {
+          "const": "through",
+          "title": "관통 체결 (볼트 + 너트)",
+          "x-solidcraft-icon": "icons/through.svg"
+        },
+        {
+          "const": "tapped",
+          "title": "탭 체결 (나사 구멍)",
+          "x-solidcraft-icon": "icons/tapped.svg"
+        }
+      ],
+      "default": "through"
+    },
+    "head_type_make": {
+      "type": "string",
+      "title": "볼트 / 나사 종류 (KS·JIS·ISO 11종)",
+      "oneOf": [
+        {
+          "const": "hex",
+          "title": "육각 볼트 (JIS B 1180)",
+          "x-solidcraft-icon": "icons/hex.svg"
+        },
+        {
+          "const": "flange",
+          "title": "플랜지 육각 볼트 (JIS B 1189)",
+          "x-solidcraft-icon": "icons/flange.svg"
+        },
+        {
+          "const": "socket",
+          "title": "육각구멍붙이 / 렌치볼트 (JIS B 1176)",
+          "x-solidcraft-icon": "icons/socket.svg"
+        },
+        {
+          "const": "button",
+          "title": "버튼머리 렌치볼트 (ISO 7380)",
+          "x-solidcraft-icon": "icons/button.svg"
+        },
+        {
+          "const": "low",
+          "title": "저두 렌치볼트 (Low Head)",
+          "x-solidcraft-icon": "icons/low.svg"
+        },
+        {
+          "const": "ultralow",
+          "title": "극저두 렌치볼트 (Ultra-Low Head)",
+          "x-solidcraft-icon": "icons/ultralow.svg"
+        },
+        {
+          "const": "pan",
+          "title": "둥근머리 / 냄비머리 작은나사 (JIS B 1111, + / -)",
+          "x-solidcraft-icon": "icons/pan.svg"
+        },
+        {
+          "const": "truss",
+          "title": "트러스머리 작은나사 (JIS B 1111 부속서, + / -)",
+          "x-solidcraft-icon": "icons/truss.svg"
+        },
+        {
+          "const": "csk",
+          "title": "접시머리 나사 (JIS B 1111, 90°, + / - / 육각)",
+          "x-solidcraft-icon": "icons/csk.svg"
+        },
+        {
+          "const": "set_screw",
+          "title": "무두볼트 / 멈춤나사 (JIS B 1177, 육각 / -)",
+          "x-solidcraft-icon": "icons/setscrew.svg"
+        },
+        {
+          "const": "eyebolt",
+          "title": "아이볼트 (KS B 1033 / JIS B 1168 · 표준 길이 고정)",
+          "x-solidcraft-icon": "icons/eyebolt.svg"
+        }
+      ],
+      "default": "socket"
+    },
+    "drive_type_make": {
+      "type": "string",
+      "title": "드라이버 홈 모양 (+ / - / 육각)",
+      "x-solidcraft-visible-when": {
+        "field": "head_type",
+        "in": [
+          "pan",
+          "truss",
+          "csk",
+          "set_screw"
+        ]
+      },
+      "oneOf": [
+        {
+          "const": "phillips",
+          "title": "십자 홈 (+) — Phillips"
+        },
+        {
+          "const": "slotted",
+          "title": "일자 홈 (-) — Slotted"
+        },
+        {
+          "const": "hex_socket",
+          "title": "육각 구멍 — Hex Socket"
+        }
+      ],
+      "default": "phillips"
+    },
+    "eye_ring_rot_make": {
+      "type": "string",
+      "title": "아이볼트 고리 방향",
+      "x-solidcraft-visible-when": {
+        "field": "head_type",
+        "eq": "eyebolt"
+      },
+      "oneOf": [
+        {
+          "const": "0",
+          "title": "기본 방향 (0°)"
+        },
+        {
+          "const": "90",
+          "title": "90° 회전"
+        }
+      ],
+      "default": "0"
+    },
+    "size_make": {
+      "type": "string",
+      "title": "호칭 지름 (기본: 선택 원 지름 기준 자동 추천)",
+      "description": "자동 추천 선택 시 원/홀 지름에 맞춰 M3~M30 규격이 실시간 표시됩니다. | 관통: Ø3.4→M3, Ø4.5→M4, Ø5.5→M5, Ø6.6→M6, Ø9→M8, Ø11→M10, Ø14→M12, Ø18→M16, Ø22→M20, Ø26→M24, Ø33→M30 | 탭: Ø2.5→M3, Ø3.3→M4, Ø4.2→M5, Ø5→M6, Ø6.8→M8, Ø8.5→M10, Ø10.2→M12, Ø14→M16, Ø17.5→M20, Ø21→M24, Ø26.5→M30",
+      "oneOf": [
+        {
+          "const": "auto",
+          "title": "자동 추천 (선택한 원/홀 지름 기준)"
+        },
+        {
+          "const": "M3",
+          "title": "M3"
+        },
+        {
+          "const": "M4",
+          "title": "M4"
+        },
+        {
+          "const": "M5",
+          "title": "M5"
+        },
+        {
+          "const": "M6",
+          "title": "M6"
+        },
+        {
+          "const": "M8",
+          "title": "M8"
+        },
+        {
+          "const": "M10",
+          "title": "M10"
+        },
+        {
+          "const": "M12",
+          "title": "M12"
+        },
+        {
+          "const": "M16",
+          "title": "M16"
+        },
+        {
+          "const": "M20",
+          "title": "M20"
+        },
+        {
+          "const": "M24",
+          "title": "M24"
+        },
+        {
+          "const": "M30",
+          "title": "M30"
+        }
+      ],
+      "default": "auto"
+    },
+    "grip_thickness_make": {
+      "type": "number",
+      "title": "체결 두께 t (mm, 하판 미선택 시 적용)",
+      "minimum": 1,
+      "maximum": 200,
+      "default": 20
+    },
+    "length_mode_make": {
+      "type": "string",
+      "title": "볼트 길이 선정",
+      "oneOf": [
+        {
+          "const": "auto",
+          "title": "표준 길이 자동 선정 (아이볼트는 KS B 1033 고정 길이 적용)"
+        },
+        {
+          "const": "manual",
+          "title": "사용자 직접 지정"
+        }
+      ],
+      "default": "auto"
+    },
+    "manual_length": {
+      "type": "number",
+      "title": "수동 볼트 길이 L (mm)",
+      "x-solidcraft-visible-when": {
+        "field": "length_mode",
+        "eq": "manual"
+      },
+      "minimum": 4,
+      "maximum": 400,
+      "default": 35
+    },
+    "washer_make": {
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "none",
+          "title": "없음"
+        },
+        {
+          "const": "plain",
+          "title": "평와셔 (JIS B 1256)"
+        },
+        {
+          "const": "spring",
+          "title": "스프링와셔 (JIS B 1251)"
+        },
+        {
+          "const": "plain_spring",
+          "title": "평와셔 + 스프링와셔"
+        }
+      ]
+    },
+    "washer_edit": {
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "keep",
+          "title": "유지 (변경 안 함)"
+        },
+        {
+          "const": "none",
+          "title": "없음"
+        },
+        {
+          "const": "plain",
+          "title": "평와셔 (JIS B 1256)"
+        },
+        {
+          "const": "spring",
+          "title": "스프링와셔 (JIS B 1251)"
+        },
+        {
+          "const": "plain_spring",
+          "title": "평와셔 + 스프링와셔"
+        }
+      ],
+      "default": "keep"
+    },
+    "nut_type_make": {
+      "type": "string",
+      "title": "너트 종류",
+      "x-solidcraft-visible-when": {
+        "all": [
+          {
+            "field": "assembly_type",
+            "eq": "through"
+          },
+          {
+            "field": "head_type",
+            "in": [
+              "hex",
+              "flange",
+              "socket",
+              "button",
+              "low",
+              "ultralow",
+              "pan",
+              "truss",
+              "csk",
+              "eyebolt"
+            ]
+          }
+        ]
+      },
+      "oneOf": [
+        {
+          "const": "type1",
+          "title": "육각 너트 1종 (JIS B 1181 표준)"
+        },
+        {
+          "const": "type3",
+          "title": "육각 너트 3종 (JIS B 1181 얇은 너트)"
+        },
+        {
+          "const": "nyloc",
+          "title": "나일론 로크너트 (DIN 985 풀림방지)"
+        },
+        {
+          "const": "none",
+          "title": "너트 없음"
+        }
+      ],
+      "default": "type1"
+    },
+    "tap_depth_factor_make": {
+      "type": "number",
+      "title": "유효 나사 깊이 배수 (예: 1.5 = 1.5D)",
+      "x-solidcraft-visible-when": {
+        "field": "assembly_type",
+        "eq": "tapped"
+      },
+      "minimum": 1.0,
+      "maximum": 3.0,
+      "default": 1.5
+    },
+    "thread_mode_make": {
+      "type": "string",
+      "title": "나사산 모델링 (solid.thread)",
+      "oneOf": [
+        {
+          "const": "auto",
+          "title": "규격 나사산 (길면 반나사, 짧으면 전나사)"
+        },
+        {
+          "const": "full",
+          "title": "전나사"
+        },
+        {
+          "const": "none",
+          "title": "나사산 생략 (빠른 생성)"
+        }
+      ],
+      "default": "none"
+    },
+    "include_chamfer_make": {
+      "type": "boolean",
+      "title": "육각 머리·너트 30° 모따기 및 라운드 디테일 적용",
+      "default": true
+    },
+    "use_component_make": {
+      "type": "boolean",
+      "title": "어셈블리 컴포넌트로 생성 (권장 — 생성 후 체결 수정 지원)",
+      "description": "볼트·와셔·너트를 하나의 어셈블리 컴포넌트로 묶고 규격 메타데이터를 저장해 나중에 '체결 수정'으로 바로 편집할 수 있습니다.",
+      "default": true
+    },
+    "merge_set_body_make": {
+      "type": "boolean",
+      "title": "볼트·와셔·너트를 단일 솔리드 바디로 결합 (OFF: 컴포넌트 내 개별 부품 유지)",
+      "default": false
+    },
+    "cut_holes_make": {
+      "type": "boolean",
+      "title": "선택된 대상 바디에 규격 홀 자동 가공",
+      "default": false
+    },
+    "tap_hole_depth_mode_make": {
+      "type": "string",
+      "title": "탭 홀 깊이 방식 (블라인드 / 관통)",
+      "description": "블라인드는 볼트 유효 나사 깊이 + 2.5P 여유 깊이까지만 가공하고, 관통은 판재를 끝까지 관통 가공합니다.",
+      "x-solidcraft-visible-when": {
+        "all": [
+          {
+            "field": "assembly_type",
+            "eq": "tapped"
+          },
+          {
+            "field": "cut_holes",
+            "eq": true
+          }
+        ]
+      },
+      "oneOf": [
+        {
+          "const": "blind",
+          "title": "블라인드 홀 (유효 나사 깊이 + 2.5P 여유)"
+        },
+        {
+          "const": "through",
+          "title": "관통 홀"
+        }
+      ],
+      "default": "blind"
+    },
+    "tap_drill_tip_make": {
+      "type": "boolean",
+      "title": "블라인드 탭 바닥 118° 드릴 팁 원뿔 가공",
+      "description": "블라인드 탭 홀 바닥에 표준 118° 트위스트 드릴 선단 원뿔 형상을 추가합니다.",
+      "x-solidcraft-visible-when": {
+        "all": [
+          {
+            "field": "assembly_type",
+            "eq": "tapped"
+          },
+          {
+            "field": "cut_holes",
+            "eq": true
+          },
+          {
+            "field": "tap_hole_depth_mode",
+            "eq": "blind"
+          }
+        ]
+      },
+      "default": true
+    },
+    "cut_counterbore_make": {
+      "type": "boolean",
+      "title": "렌치볼트 자리파기(카운터보어) 가공",
+      "x-solidcraft-visible-when": {
+        "all": [
+          {
+            "field": "head_type",
+            "in": [
+              "socket",
+              "low"
+            ]
+          },
+          {
+            "field": "cut_holes",
+            "eq": true
+          }
+        ]
+      },
+      "default": true
+    },
+    "cb_dia_extra_make": {
+      "type": "number",
+      "title": "카운터보어 지름 추가 여유 (mm)",
+      "description": "KS/JIS 표준 카운터보어 지름(상단 와셔 기준 포함)에 추가로 넓힐 지름 여유값(mm)입니다. 0.0mm는 표준 규격 그대로 가공됩니다.",
+      "x-solidcraft-visible-when": {
+        "all": [
+          {
+            "field": "head_type",
+            "in": [
+              "socket",
+              "low"
+            ]
+          },
+          {
+            "field": "cut_holes",
+            "eq": true
+          },
+          {
+            "field": "cut_counterbore",
+            "eq": true
+          }
+        ]
+      },
+      "minimum": 0,
+      "maximum": 20,
+      "default": 0
+    },
+    "cb_depth_extra_make": {
+      "type": "number",
+      "title": "카운터보어 깊이 추가 여유 (mm)",
+      "description": "KS/JIS 표준 카운터보어 깊이(+상단 와셔 두께)에 추가로 더 파낼 깊이 여유값(mm)입니다. 0.0mm는 표준 규격 그대로 가공됩니다.",
+      "x-solidcraft-visible-when": {
+        "all": [
+          {
+            "field": "head_type",
+            "in": [
+              "socket",
+              "low"
+            ]
+          },
+          {
+            "field": "cut_holes",
+            "eq": true
+          },
+          {
+            "field": "cut_counterbore",
+            "eq": true
+          }
+        ]
+      },
+      "minimum": 0,
+      "maximum": 20,
+      "default": 0
+    },
+    "user_slots_only": {
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "user_1",
+          "title": "내 프리셋 1 (슬롯 1)"
+        },
+        {
+          "const": "user_2",
+          "title": "내 프리셋 2 (슬롯 2)"
+        },
+        {
+          "const": "user_3",
+          "title": "내 프리셋 3 (슬롯 3)"
+        },
+        {
+          "const": "user_4",
+          "title": "내 프리셋 4 (슬롯 4)"
+        },
+        {
+          "const": "user_5",
+          "title": "내 프리셋 5 (슬롯 5)"
+        }
+      ],
+      "default": "user_1"
+    },
+    "share_instances_make": {
+      "type": "boolean",
+      "title": "동일 규격 공유 인스턴스 & IFX_Fasteners 서브어셈블리 (권장 — 트리·타임라인 단순화)",
+      "description": "같은 규격 볼트는 디자인 내 최초 1회만 모델링(히스토리 숨김)하고 나머지는 occurrence.copy로 복제해 트리·타임라인과 뷰포트 성능을 크게 개선합니다.",
+      "x-solidcraft-visible-when": {
+        "field": "use_component",
+        "eq": true
+      },
+      "default": true
+    },
+    "part_source_make": {
+      "type": "string",
+      "title": "부품 공급 방식 (내장 표준품 + .sc 패밀리 테이블 결합)",
+      "description": "볼트·와셔·너트를 스케치 없이 어셈블리 표준 부품으로 삽입합니다. 내장 표준품과 ifx-lib 패밀리 라이브러리를 자동 결합하며, 없는 특수 규격/수동 길이만 공유 파라메트릭으로 보완합니다.",
+      "x-solidcraft-visible-when": {
+        "field": "use_component",
+        "eq": true
+      },
+      "oneOf": [
+        {
+          "const": "hybrid_builtin_first",
+          "title": "하이브리드: 내장 표준품 우선 + .sc 패밀리 보완 (추천)"
+        },
+        {
+          "const": "hybrid_family_first",
+          "title": "하이브리드: .sc 패밀리 라이브러리 우선 + 내장 표준품 보완"
+        },
+        {
+          "const": "builtin_only",
+          "title": "SolidCraft 내장 표준 부품 우선 (외부 폴더 불필요)"
+        },
+        {
+          "const": "family_only",
+          "title": ".sc 패밀리 테이블 라이브러리 전용 (ifx-lib 폴더)"
+        },
+        {
+          "const": "parametric",
+          "title": "직접 모델링 (공유 인스턴스 · 파일 권한 불필요)"
+        }
+      ],
+      "default": "hybrid_builtin_first"
+    }
+  },
+  "runtime": {
+    "module": "fastener.wasm",
+    "entries": [
+      {
+        "name": "make-fastener",
+        "effect": "edit",
+        "input_schema": {
+          "type": "object",
+          "x-solidcraft-icon": "icons/ifx.svg",
+          "x-solidcraft-field-order": "declared",
+          "x-solidcraft-sections": "collapsible",
+          "properties": {
+            "summary": {
+              "title": "실시간 추천 결과",
+              "description": "선택한 원 스케치/홀 모서리 지름과 상·하판 두께를 바탕으로 자동 추천된 볼트 규격과 길이가 실시간 표시됩니다.",
+              "type": "string",
+              "maxLength": 200,
+              "x-solidcraft-enabled-when": {
+                "not": {
+                  "all": []
+                }
+              },
+              "default": "원·스케치 점, 면 중심, 원형 홀 또는 모서리를 선택해 주세요",
+              "x-solidcraft-section": "1. 위치 선택"
+            },
+            "hole_edges": {
+              "$ref": "#/$defs/pick_geom",
+              "title": "1. 원·스케치 점 / 면 중심 (Face Center) / 원형·직선 모서리 선택",
+              "description": "스케치 원·점, 평면(면 중심 자동 스냅 및 미리보기 좌표 표시), 원통 홀 내벽(개구부 자동 판정), 원형 홀 모서리, 바디/스케치 직선 모서리선(클릭한 쪽 끝점에서 모서리선 축방향으로 볼트 정렬)을 선택합니다."
+            },
+            "top_face": {
+              "$ref": "#/$defs/pick_face",
+              "title": "2. 머리 안착면 (상판 1개 선택 — 생략 가능)"
+            },
+            "bottom_face": {
+              "$ref": "#/$defs/pick_face",
+              "title": "3. 너트 안착면 (하판 1개 선택 — 생략 가능, 방향·두께 자동 확정)",
+              "x-solidcraft-visible-when": {
+                "field": "assembly_type",
+                "eq": "through"
+              }
+            },
+            "flip_hole_edges": {
+              "$ref": "#/$defs/pick_geom",
+              "title": "4. 개별 방향 전환할 홀/점/면 선택 (선택 사항 — 반대로 나온 항목만 클릭)",
+              "description": "1번 칸에서 선택한 홀·스케치 점·면·모서리 중 방향이 반대로 나온 항목만 다시 클릭하면 중복 생성 없이 해당 항목만 180° 뒤집힙니다."
+            },
+            "flip_direction": {
+              "type": "boolean",
+              "title": "방향 반전 (Flip — 기본 방향이 반대일 때 뒤집기)",
+              "default": false
+            },
+            "face_pick_mode": {
+              "type": "string",
+              "title": "면(Face) 선택 시 배치 기준 (평면 선택 시 적용)",
+              "description": "1번·4번 칸에서 평면(Face)을 선택했을 때 볼트를 면 중심에 놓을지, 클릭한 지점에 놓을지 선택합니다. (원통면은 항상 축 중심 적용)",
+              "oneOf": [
+                {
+                  "const": "center",
+                  "title": "면 중심 (Face Center — 기본)"
+                },
+                {
+                  "const": "click",
+                  "title": "클릭한 지점 (Click Point)"
+                }
+              ],
+              "default": "center"
+            },
+            "preset": {
+              "type": "string",
+              "title": "체결 프리셋 (내장 6종 · 내 프리셋 1~5)",
+              "description": "실무 프리셋 또는 user-storage에 저장한 내 프리셋(1~5)을 선택하면 볼트·와셔·너트·홀 가공 옵션이 자동으로 채워집니다.",
+              "x-solidcraft-section": "2. 프리셋 · 볼트 규격",
+              "oneOf": [
+                {
+                  "const": "custom",
+                  "title": "사용자 지정 (직접 설정)"
+                },
+                {
+                  "const": "machinery_shcs",
+                  "title": "기계·치공구 (렌치 관통 + 카운터보어)"
+                },
+                {
+                  "const": "machinery_tap",
+                  "title": "프레임 탭 체결 (렌치 블라인드 118° + CB)"
+                },
+                {
+                  "const": "plate_flange",
+                  "title": "판금·프로파일 (플랜지 + 나일론 로크너트)"
+                },
+                {
+                  "const": "cover_csk",
+                  "title": "커버·패널 (접시머리 + 블라인드 탭/CSK)"
+                },
+                {
+                  "const": "light_pan",
+                  "title": "전장·브래킷 (둥근머리 + 탭 체결)"
+                },
+                {
+                  "const": "heavy_hex",
+                  "title": "구조물·고하중 (육각 + 양면 와셔)"
+                },
+                {
+                  "const": "user_1",
+                  "title": "★ 내 프리셋 1 (사용자 저장)"
+                },
+                {
+                  "const": "user_2",
+                  "title": "★ 내 프리셋 2 (사용자 저장)"
+                },
+                {
+                  "const": "user_3",
+                  "title": "★ 내 프리셋 3 (사용자 저장)"
+                },
+                {
+                  "const": "user_4",
+                  "title": "★ 내 프리셋 4 (사용자 저장)"
+                },
+                {
+                  "const": "user_5",
+                  "title": "★ 내 프리셋 5 (사용자 저장)"
+                }
+              ],
+              "default": "custom"
+            },
+            "assembly_type": {
+              "$ref": "#/$defs/assembly_type_make",
+              "x-solidcraft-defaults": [
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "machinery_shcs"
+                  },
+                  "value": "through"
+                },
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "machinery_tap"
+                  },
+                  "value": "tapped"
+                },
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "plate_flange"
+                  },
+                  "value": "through"
+                },
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "cover_csk"
+                  },
+                  "value": "tapped"
+                },
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "light_pan"
+                  },
+                  "value": "tapped"
+                },
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "heavy_hex"
+                  },
+                  "value": "through"
+                }
+              ]
+            },
+            "head_type": {
+              "$ref": "#/$defs/head_type_make",
+              "x-solidcraft-defaults": [
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "machinery_shcs"
+                  },
+                  "value": "socket"
+                },
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "machinery_tap"
+                  },
+                  "value": "socket"
+                },
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "plate_flange"
+                  },
+                  "value": "flange"
+                },
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "cover_csk"
+                  },
+                  "value": "csk"
+                },
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "light_pan"
+                  },
+                  "value": "pan"
+                },
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "heavy_hex"
+                  },
+                  "value": "hex"
+                }
+              ]
+            },
+            "drive_type": {
+              "$ref": "#/$defs/drive_type_make",
+              "x-solidcraft-defaults": [
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "cover_csk"
+                  },
+                  "value": "phillips"
+                },
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "light_pan"
+                  },
+                  "value": "phillips"
+                }
+              ]
+            },
+            "eye_ring_rot": {
+              "$ref": "#/$defs/eye_ring_rot_make"
+            },
+            "size": {
+              "$ref": "#/$defs/size_make"
+            },
+            "grip_thickness": {
+              "$ref": "#/$defs/grip_thickness_make"
+            },
+            "length_mode": {
+              "$ref": "#/$defs/length_mode_make"
+            },
+            "manual_length": {
+              "$ref": "#/$defs/manual_length"
+            },
+            "thread_mode": {
+              "$ref": "#/$defs/thread_mode_make",
+              "x-solidcraft-section": "3. 나사산 · 와셔 · 너트"
+            },
+            "finish": {
+              "type": "string",
+              "title": "재질 / 표면 처리 (PBR)",
+              "description": "체결 부품에 물리 재질(밀도/질량)과 PBR 표면 외관을 일괄 부여합니다.",
+              "oneOf": [
+                {
+                  "const": "auto",
+                  "title": "자동 (소켓: 강철 / 기타: 스테인리스)"
+                },
+                {
+                  "const": "scm435_black",
+                  "title": "SCM435 합금강 (흑착색)"
+                },
+                {
+                  "const": "steel_zinc",
+                  "title": "탄소강 (아연도금)"
+                },
+                {
+                  "const": "sus304",
+                  "title": "스테인리스 (SUS304)"
+                },
+                {
+                  "const": "brass",
+                  "title": "황동 (C3604)"
+                },
+                {
+                  "const": "titanium",
+                  "title": "티타늄 (Grade 5)"
+                }
+              ],
+              "default": "auto"
+            },
+            "top_washer": {
+              "$ref": "#/$defs/washer_make",
+              "title": "상단 와셔 (볼트 머리측)",
+              "x-solidcraft-visible-when": {
+                "field": "head_type",
+                "in": [
+                  "hex",
+                  "socket",
+                  "button",
+                  "low",
+                  "ultralow",
+                  "pan",
+                  "truss"
+                ]
+              },
+              "default": "none",
+              "x-solidcraft-defaults": [
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "machinery_shcs"
+                  },
+                  "value": "none"
+                },
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "machinery_tap"
+                  },
+                  "value": "none"
+                },
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "light_pan"
+                  },
+                  "value": "none"
+                },
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "heavy_hex"
+                  },
+                  "value": "plain"
+                }
+              ]
+            },
+            "bottom_washer": {
+              "$ref": "#/$defs/washer_make",
+              "title": "하단 와셔 (너트측)",
+              "x-solidcraft-visible-when": {
+                "all": [
+                  {
+                    "field": "assembly_type",
+                    "eq": "through"
+                  },
+                  {
+                    "field": "head_type",
+                    "in": [
+                      "hex",
+                      "flange",
+                      "socket",
+                      "button",
+                      "low",
+                      "ultralow",
+                      "pan",
+                      "truss",
+                      "csk",
+                      "eyebolt"
+                    ]
+                  }
+                ]
+              },
+              "default": "plain_spring",
+              "x-solidcraft-defaults": [
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "machinery_shcs"
+                  },
+                  "value": "plain_spring"
+                },
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "plate_flange"
+                  },
+                  "value": "none"
+                },
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "heavy_hex"
+                  },
+                  "value": "plain_spring"
+                }
+              ]
+            },
+            "nut_type": {
+              "$ref": "#/$defs/nut_type_make",
+              "x-solidcraft-defaults": [
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "machinery_shcs"
+                  },
+                  "value": "type1"
+                },
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "plate_flange"
+                  },
+                  "value": "nyloc"
+                },
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "heavy_hex"
+                  },
+                  "value": "type1"
+                }
+              ]
+            },
+            "tap_depth_factor": {
+              "$ref": "#/$defs/tap_depth_factor_make"
+            },
+            "cut_holes": {
+              "$ref": "#/$defs/cut_holes_make",
+              "x-solidcraft-section": "4. 홀 · 카운터보어 가공",
+              "x-solidcraft-defaults": [
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "machinery_shcs"
+                  },
+                  "value": true
+                },
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "machinery_tap"
+                  },
+                  "value": true
+                },
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "plate_flange"
+                  },
+                  "value": false
+                },
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "cover_csk"
+                  },
+                  "value": true
+                },
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "light_pan"
+                  },
+                  "value": false
+                },
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "heavy_hex"
+                  },
+                  "value": false
+                }
+              ]
+            },
+            "tap_hole_depth_mode": {
+              "$ref": "#/$defs/tap_hole_depth_mode_make",
+              "x-solidcraft-defaults": [
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "machinery_tap"
+                  },
+                  "value": "blind"
+                },
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "cover_csk"
+                  },
+                  "value": "blind"
+                }
+              ]
+            },
+            "tap_drill_tip": {
+              "$ref": "#/$defs/tap_drill_tip_make",
+              "x-solidcraft-defaults": [
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "machinery_tap"
+                  },
+                  "value": true
+                },
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "cover_csk"
+                  },
+                  "value": true
+                }
+              ]
+            },
+            "cut_counterbore": {
+              "$ref": "#/$defs/cut_counterbore_make",
+              "x-solidcraft-defaults": [
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "machinery_shcs"
+                  },
+                  "value": true
+                },
+                {
+                  "when": {
+                    "field": "preset",
+                    "eq": "machinery_tap"
+                  },
+                  "value": true
+                }
+              ]
+            },
+            "cb_dia_extra": {
+              "$ref": "#/$defs/cb_dia_extra_make"
+            },
+            "cb_depth_extra": {
+              "$ref": "#/$defs/cb_depth_extra_make"
+            },
+            "cb_spec_preview": {
+              "type": "string",
+              "title": "적용 카운터보어 규격 (지름 × 깊이)",
+              "description": "선택한 호칭·상단 와셔·지름/깊이 추가 여유(mm)에 따라 실제 가공될 카운터보어 지름(Ø)과 깊이가 실시간으로 표시됩니다.",
+              "maxLength": 200,
+              "x-solidcraft-visible-when": {
+                "all": [
+                  {
+                    "field": "head_type",
+                    "in": [
+                      "socket",
+                      "low"
+                    ]
+                  },
+                  {
+                    "field": "cut_holes",
+                    "eq": true
+                  },
+                  {
+                    "field": "cut_counterbore",
+                    "eq": true
+                  }
+                ]
+              },
+              "x-solidcraft-enabled-when": {
+                "not": {
+                  "all": []
+                }
+              },
+              "default": "홀을 선택하면 표준 카운터보어 지름·깊이가 표시됩니다"
+            },
+            "include_chamfer": {
+              "$ref": "#/$defs/include_chamfer_make",
+              "x-solidcraft-section": "5. 어셈블리 · 프리셋 저장"
+            },
+            "use_component": {
+              "$ref": "#/$defs/use_component_make"
+            },
+            "part_source": {
+              "$ref": "#/$defs/part_source_make"
+            },
+            "share_instances": {
+              "$ref": "#/$defs/share_instances_make"
+            },
+            "merge_set_body": {
+              "$ref": "#/$defs/merge_set_body_make"
+            },
+            "group_timeline": {
+              "type": "boolean",
+              "title": "타임라인 폴더로 묶기 (홀 가공 피처 및 루트 볼트 자동 폴더화)",
+              "default": true
+            },
+            "flip_u": {
+              "type": "boolean",
+              "title": "가로 좌표(U / X) 부호 반전 (XY면 X 또는 측면 가로 대칭 보정)",
+              "default": false,
+              "x-solidcraft-visible-when": {
+                "field": "use_component",
+                "eq": false
+              }
+            },
+            "flip_v": {
+              "type": "boolean",
+              "title": "세로 좌표(V / Z) 부호 반전 (측면 높이 Z 또는 XY면 Y 대칭 보정)",
+              "default": false,
+              "x-solidcraft-visible-when": {
+                "field": "use_component",
+                "eq": false
+              }
+            },
+            "save_to_slot": {
+              "type": "string",
+              "title": "실행 시 현재 설정을 내 프리셋 슬롯에 저장 (선택)",
+              "description": "슬롯(1~5)을 선택하고 실행하면 체결 생성과 함께 현재 설정이 user-storage에 영구 저장됩니다.",
+              "oneOf": [
+                {
+                  "const": "none",
+                  "title": "저장 안 함"
+                },
+                {
+                  "const": "user_1",
+                  "title": "내 프리셋 1에 저장"
+                },
+                {
+                  "const": "user_2",
+                  "title": "내 프리셋 2에 저장"
+                },
+                {
+                  "const": "user_3",
+                  "title": "내 프리셋 3에 저장"
+                },
+                {
+                  "const": "user_4",
+                  "title": "내 프리셋 4에 저장"
+                },
+                {
+                  "const": "user_5",
+                  "title": "내 프리셋 5에 저장"
+                }
+              ],
+              "default": "none"
+            },
+            "save_preset_name": {
+              "type": "string",
+              "title": "저장할 프리셋 이름 (예: 알루미늄 지그 M6)",
+              "maxLength": 48,
+              "x-solidcraft-visible-when": {
+                "field": "save_to_slot",
+                "in": [
+                  "user_1",
+                  "user_2",
+                  "user_3",
+                  "user_4",
+                  "user_5"
+                ]
+              },
+              "default": ""
+            }
+          },
+          "required": [
+            "assembly_type",
+            "head_type",
+            "size"
+          ]
+        },
+        "dialog_hook": true,
+        "slots": [
+          {
+            "kind": "menu",
+            "name": "KS·JIS 체결 (IFX)"
+          },
+          {
+            "kind": "ribbon",
+            "name": "KS·JIS 체결 (IFX)"
+          }
+        ]
+      },
+      {
+        "name": "edit-fastener",
+        "effect": "edit",
+        "input_schema": {
+          "type": "object",
+          "x-solidcraft-icon": "icons/edit.svg",
+          "x-solidcraft-field-order": "declared",
+          "x-solidcraft-sections": "collapsible",
+          "properties": {
+            "summary": {
+              "title": "선택된 체결 정보",
+              "description": "배치된 IFX 볼트·와셔·너트를 1개 또는 여러 개 클릭하면 현재 규격과 변경 예정 내용이 실시간 표시됩니다.",
+              "type": "string",
+              "maxLength": 220,
+              "x-solidcraft-enabled-when": {
+                "not": {
+                  "all": []
+                }
+              },
+              "default": "수정할 IFX 볼트·와셔·너트를 클릭해 주세요",
+              "x-solidcraft-section": "1. 수정 대상 선택"
+            },
+            "selection": {
+              "type": "array",
+              "title": "수정할 체결 부품 선택 (여러 개 동시 선택 가능 — 볼트·와셔·너트 클릭)",
+              "description": "IFX로 생성된 어셈블리 컴포넌트의 부품(바디/면/모서리)을 1개 또는 여러 개 선택해 방향 반전·규격 변경을 일괄 적용합니다.",
+              "x-solidcraft-selection": {
+                "version": 1,
+                "accept": [
+                  "body",
+                  "face",
+                  "edge"
+                ]
+              }
+            },
+            "edit_scope": {
+              "type": "string",
+              "title": "수정 범위 (개별 인스턴스 / 동일 규격 전체)",
+              "description": "공유 인스턴스로 배치된 볼트를 수정할 때 선택한 볼트만 바꿀지, 같은 규격의 모든 인스턴스를 한 번에 바꿀지 선택합니다.",
+              "oneOf": [
+                {
+                  "const": "selected",
+                  "title": "선택한 볼트만 수정 (개별 인스턴스)"
+                },
+                {
+                  "const": "same_spec",
+                  "title": "동일 규격 전체 일괄 수정 (공유 정의 전체)"
+                }
+              ],
+              "default": "selected"
+            },
+            "assembly_type": {
+              "type": "string",
+              "title": "체결 방식 변경",
+              "oneOf": [
+                {
+                  "const": "keep",
+                  "title": "유지 (변경 안 함)",
+                  "x-solidcraft-icon": "icons/edit.svg"
+                },
+                {
+                  "const": "through",
+                  "title": "관통 체결 (볼트 + 너트)",
+                  "x-solidcraft-icon": "icons/through.svg"
+                },
+                {
+                  "const": "tapped",
+                  "title": "탭 체결 (나사 구멍)",
+                  "x-solidcraft-icon": "icons/tapped.svg"
+                }
+              ],
+              "default": "keep",
+              "x-solidcraft-section": "2. 규격 · 길이 변경"
+            },
+            "head_type": {
+              "type": "string",
+              "title": "볼트 / 나사 종류 변경",
+              "oneOf": [
+                {
+                  "const": "keep",
+                  "title": "유지 (변경 안 함)",
+                  "x-solidcraft-icon": "icons/edit.svg"
+                },
+                {
+                  "const": "hex",
+                  "title": "육각 볼트 (JIS B 1180)",
+                  "x-solidcraft-icon": "icons/hex.svg"
+                },
+                {
+                  "const": "flange",
+                  "title": "플랜지 육각 볼트 (JIS B 1189)",
+                  "x-solidcraft-icon": "icons/flange.svg"
+                },
+                {
+                  "const": "socket",
+                  "title": "육각구멍붙이 / 렌치볼트 (JIS B 1176)",
+                  "x-solidcraft-icon": "icons/socket.svg"
+                },
+                {
+                  "const": "button",
+                  "title": "버튼머리 렌치볼트 (ISO 7380)",
+                  "x-solidcraft-icon": "icons/button.svg"
+                },
+                {
+                  "const": "low",
+                  "title": "저두 렌치볼트 (Low Head)",
+                  "x-solidcraft-icon": "icons/low.svg"
+                },
+                {
+                  "const": "ultralow",
+                  "title": "극저두 렌치볼트 (Ultra-Low Head)",
+                  "x-solidcraft-icon": "icons/ultralow.svg"
+                },
+                {
+                  "const": "pan",
+                  "title": "둥근머리 / 냄비머리 작은나사 (JIS B 1111, + / -)",
+                  "x-solidcraft-icon": "icons/pan.svg"
+                },
+                {
+                  "const": "truss",
+                  "title": "트러스머리 작은나사 (JIS B 1111 부속서, + / -)",
+                  "x-solidcraft-icon": "icons/truss.svg"
+                },
+                {
+                  "const": "csk",
+                  "title": "접시머리 나사 (JIS B 1111, 90°, + / - / 육각)",
+                  "x-solidcraft-icon": "icons/csk.svg"
+                },
+                {
+                  "const": "set_screw",
+                  "title": "무두볼트 / 멈춤나사 (JIS B 1177, 육각 / -)",
+                  "x-solidcraft-icon": "icons/setscrew.svg"
+                },
+                {
+                  "const": "eyebolt",
+                  "title": "아이볼트 (KS B 1033 / JIS B 1168 · 표준 길이 고정)",
+                  "x-solidcraft-icon": "icons/eyebolt.svg"
+                }
+              ],
+              "default": "keep"
+            },
+            "drive_type": {
+              "type": "string",
+              "title": "드라이버 홈 변경 (+ / - / 육각)",
+              "oneOf": [
+                {
+                  "const": "keep",
+                  "title": "유지 (변경 안 함)"
+                },
+                {
+                  "const": "phillips",
+                  "title": "십자 홈 (+) — Phillips"
+                },
+                {
+                  "const": "slotted",
+                  "title": "일자 홈 (-) — Slotted"
+                },
+                {
+                  "const": "hex_socket",
+                  "title": "육각 구멍 — Hex Socket"
+                }
+              ],
+              "default": "keep"
+            },
+            "eye_ring_rot": {
+              "type": "string",
+              "title": "아이볼트 고리 방향 변경",
+              "oneOf": [
+                {
+                  "const": "keep",
+                  "title": "유지 (변경 안 함)"
+                },
+                {
+                  "const": "0",
+                  "title": "기본 방향 (0°)"
+                },
+                {
+                  "const": "90",
+                  "title": "90° 회전"
+                }
+              ],
+              "default": "keep"
+            },
+            "size": {
+              "type": "string",
+              "title": "호칭 지름 변경",
+              "oneOf": [
+                {
+                  "const": "keep",
+                  "title": "유지 (변경 안 함)"
+                },
+                {
+                  "const": "M3",
+                  "title": "M3"
+                },
+                {
+                  "const": "M4",
+                  "title": "M4"
+                },
+                {
+                  "const": "M5",
+                  "title": "M5"
+                },
+                {
+                  "const": "M6",
+                  "title": "M6"
+                },
+                {
+                  "const": "M8",
+                  "title": "M8"
+                },
+                {
+                  "const": "M10",
+                  "title": "M10"
+                },
+                {
+                  "const": "M12",
+                  "title": "M12"
+                },
+                {
+                  "const": "M16",
+                  "title": "M16"
+                },
+                {
+                  "const": "M20",
+                  "title": "M20"
+                },
+                {
+                  "const": "M24",
+                  "title": "M24"
+                },
+                {
+                  "const": "M30",
+                  "title": "M30"
+                }
+              ],
+              "default": "keep"
+            },
+            "grip_thickness_override": {
+              "type": "number",
+              "title": "체결 두께 t 변경 (mm, 0 = 기존 두께 유지)",
+              "minimum": 0,
+              "maximum": 200,
+              "default": 0
+            },
+            "length_mode": {
+              "type": "string",
+              "title": "볼트 길이 선정 방식",
+              "oneOf": [
+                {
+                  "const": "keep",
+                  "title": "유지 (변경 안 함)"
+                },
+                {
+                  "const": "auto",
+                  "title": "표준 길이 자동 선정 (아이볼트는 KS B 1033 고정 길이 적용)"
+                },
+                {
+                  "const": "manual",
+                  "title": "사용자 직접 지정"
+                }
+              ],
+              "default": "keep"
+            },
+            "manual_length": {
+              "$ref": "#/$defs/manual_length"
+            },
+            "top_washer": {
+              "$ref": "#/$defs/washer_edit",
+              "title": "상단 와셔 변경 (볼트 머리측)",
+              "x-solidcraft-section": "3. 와셔 · 너트 · 방향"
+            },
+            "bottom_washer": {
+              "$ref": "#/$defs/washer_edit",
+              "title": "하단 와셔 변경 (너트측)"
+            },
+            "nut_type": {
+              "type": "string",
+              "title": "너트 종류 변경",
+              "oneOf": [
+                {
+                  "const": "keep",
+                  "title": "유지 (변경 안 함)"
+                },
+                {
+                  "const": "type1",
+                  "title": "육각 너트 1종 (JIS B 1181 표준)"
+                },
+                {
+                  "const": "type3",
+                  "title": "육각 너트 3종 (JIS B 1181 얇은 너트)"
+                },
+                {
+                  "const": "nyloc",
+                  "title": "나일론 로크너트 (DIN 985 풀림방지)"
+                },
+                {
+                  "const": "none",
+                  "title": "너트 없음"
+                }
+              ],
+              "default": "keep"
+            },
+            "tap_depth_factor_override": {
+              "type": "number",
+              "title": "유효 나사 깊이 배수 변경 (0 = 기존 유지, 예: 1.5 = 1.5D)",
+              "description": "탭 체결 시 유효 나사 깊이 배수(1.0D~3.0D)를 변경합니다. 0으로 두면 기존 값을 유지합니다.",
+              "minimum": 0,
+              "maximum": 3.0,
+              "default": 0
+            },
+            "thread_mode": {
+              "type": "string",
+              "title": "나사산 모델링 변경",
+              "oneOf": [
+                {
+                  "const": "keep",
+                  "title": "유지 (변경 안 함)"
+                },
+                {
+                  "const": "auto",
+                  "title": "규격 나사산 (길면 반나사, 짧으면 전나사)"
+                },
+                {
+                  "const": "full",
+                  "title": "전나사"
+                },
+                {
+                  "const": "none",
+                  "title": "나사산 생략 (빠른 생성)"
+                }
+              ],
+              "default": "keep"
+            },
+            "finish": {
+              "type": "string",
+              "title": "재질 / 표면 처리 (PBR)",
+              "description": "체결 부품에 물리 재질(밀도/질량)과 PBR 표면 외관을 일괄 부여합니다.",
+              "oneOf": [
+                {
+                  "const": "keep",
+                  "title": "변경 안 함 (유지)"
+                },
+                {
+                  "const": "auto",
+                  "title": "자동 (소켓: 강철 / 기타: 스테인리스)"
+                },
+                {
+                  "const": "scm435_black",
+                  "title": "SCM435 합금강 (흑착색)"
+                },
+                {
+                  "const": "steel_zinc",
+                  "title": "탄소강 (아연도금)"
+                },
+                {
+                  "const": "sus304",
+                  "title": "스테인리스 (SUS304)"
+                },
+                {
+                  "const": "brass",
+                  "title": "황동 (C3604)"
+                },
+                {
+                  "const": "titanium",
+                  "title": "티타늄 (Grade 5)"
+                }
+              ],
+              "default": "keep"
+            },
+            "flip_direction": {
+              "type": "string",
+              "title": "체결 방향 반전",
+              "oneOf": [
+                {
+                  "const": "keep",
+                  "title": "유지 (현재 방향 유지)"
+                },
+                {
+                  "const": "flip",
+                  "title": "반대 방향으로 뒤집기"
+                }
+              ],
+              "default": "keep"
+            },
+            "include_chamfer": {
+              "type": "string",
+              "title": "30° 모따기·라운드 디테일",
+              "oneOf": [
+                {
+                  "const": "keep",
+                  "title": "유지"
+                },
+                {
+                  "const": "yes",
+                  "title": "적용"
+                },
+                {
+                  "const": "no",
+                  "title": "생략"
+                }
+              ],
+              "default": "keep"
+            },
+            "merge_set_body": {
+              "type": "string",
+              "title": "단일 솔리드 바디 결합",
+              "oneOf": [
+                {
+                  "const": "keep",
+                  "title": "유지"
+                },
+                {
+                  "const": "yes",
+                  "title": "단일 바디로 결합"
+                },
+                {
+                  "const": "no",
+                  "title": "개별 부품 바디 유지"
+                }
+              ],
+              "default": "keep"
+            }
+          },
+          "required": [
+            "selection"
+          ]
+        },
+        "dialog_hook": true,
+        "slots": [
+          {
+            "kind": "menu",
+            "name": "KS·JIS 체결 수정 (IFX Edit)"
+          },
+          {
+            "kind": "ribbon",
+            "name": "KS·JIS 체결 수정 (IFX Edit)"
+          }
+        ]
+      },
+      {
+        "name": "manage-presets",
+        "effect": "edit",
+        "input_schema": {
+          "type": "object",
+          "x-solidcraft-icon": "icons/preset.svg",
+          "x-solidcraft-field-order": "declared",
+          "x-solidcraft-sections": "collapsible",
+          "properties": {
+            "summary": {
+              "title": "선택 슬롯 상태",
+              "description": "user-storage@0.1에 저장된 내 프리셋 슬롯의 현재 이름과 규격을 실시간 표시합니다.",
+              "type": "string",
+              "maxLength": 220,
+              "x-solidcraft-section": "1. 프리셋 슬롯 관리",
+              "x-solidcraft-enabled-when": {
+                "not": {
+                  "all": []
+                }
+              },
+              "default": "관리할 프리셋 슬롯(1~5)을 선택해 주세요"
+            },
+            "slot": {
+              "$ref": "#/$defs/user_slots_only",
+              "title": "프리셋 슬롯 (PC 전역 영구 저장)"
+            },
+            "action": {
+              "type": "string",
+              "title": "작업 선택",
+              "oneOf": [
+                {
+                  "const": "save",
+                  "title": "프리셋 저장 / 덮어쓰기"
+                },
+                {
+                  "const": "delete",
+                  "title": "선택 슬롯 삭제 (초기화)"
+                }
+              ],
+              "default": "save"
+            },
+            "preset_name": {
+              "type": "string",
+              "title": "프리셋 이름 (예: 알루미늄 프레임 M6)",
+              "maxLength": 48,
+              "x-solidcraft-visible-when": {
+                "field": "action",
+                "eq": "save"
+              },
+              "default": ""
+            },
+            "assembly_type": {
+              "$ref": "#/$defs/assembly_type_make",
+              "x-solidcraft-section": "2. 볼트 · 와셔 · 너트 설정",
+              "x-solidcraft-visible-when": {
+                "field": "action",
+                "eq": "save"
+              }
+            },
+            "head_type": {
+              "$ref": "#/$defs/head_type_make",
+              "x-solidcraft-visible-when": {
+                "field": "action",
+                "eq": "save"
+              }
+            },
+            "drive_type": {
+              "$ref": "#/$defs/drive_type_make",
+              "x-solidcraft-visible-when": {
+                "all": [
+                  {
+                    "field": "action",
+                    "eq": "save"
+                  },
+                  {
+                    "field": "head_type",
+                    "in": [
+                      "pan",
+                      "truss",
+                      "csk",
+                      "set_screw"
+                    ]
+                  }
+                ]
+              }
+            },
+            "eye_ring_rot": {
+              "$ref": "#/$defs/eye_ring_rot_make",
+              "x-solidcraft-visible-when": {
+                "all": [
+                  {
+                    "field": "action",
+                    "eq": "save"
+                  },
+                  {
+                    "field": "head_type",
+                    "eq": "eyebolt"
+                  }
+                ]
+              }
+            },
+            "size": {
+              "$ref": "#/$defs/size_make",
+              "x-solidcraft-visible-when": {
+                "field": "action",
+                "eq": "save"
+              }
+            },
+            "grip_thickness": {
+              "$ref": "#/$defs/grip_thickness_make",
+              "x-solidcraft-visible-when": {
+                "field": "action",
+                "eq": "save"
+              }
+            },
+            "length_mode": {
+              "$ref": "#/$defs/length_mode_make",
+              "x-solidcraft-visible-when": {
+                "field": "action",
+                "eq": "save"
+              }
+            },
+            "manual_length": {
+              "$ref": "#/$defs/manual_length",
+              "x-solidcraft-visible-when": {
+                "all": [
+                  {
+                    "field": "action",
+                    "eq": "save"
+                  },
+                  {
+                    "field": "length_mode",
+                    "eq": "manual"
+                  }
+                ]
+              }
+            },
+            "thread_mode": {
+              "$ref": "#/$defs/thread_mode_make",
+              "x-solidcraft-visible-when": {
+                "field": "action",
+                "eq": "save"
+              }
+            },
+            "top_washer": {
+              "$ref": "#/$defs/washer_make",
+              "title": "상단 와셔 (볼트 머리측)",
+              "x-solidcraft-visible-when": {
+                "all": [
+                  {
+                    "field": "action",
+                    "eq": "save"
+                  },
+                  {
+                    "field": "head_type",
+                    "in": [
+                      "hex",
+                      "socket",
+                      "button",
+                      "low",
+                      "ultralow",
+                      "pan",
+                      "truss"
+                    ]
+                  }
+                ]
+              },
+              "default": "none"
+            },
+            "bottom_washer": {
+              "$ref": "#/$defs/washer_make",
+              "title": "하단 와셔 (너트측)",
+              "x-solidcraft-visible-when": {
+                "all": [
+                  {
+                    "field": "action",
+                    "eq": "save"
+                  },
+                  {
+                    "field": "assembly_type",
+                    "eq": "through"
+                  },
+                  {
+                    "field": "head_type",
+                    "in": [
+                      "hex",
+                      "flange",
+                      "socket",
+                      "button",
+                      "low",
+                      "ultralow",
+                      "pan",
+                      "truss",
+                      "csk",
+                      "eyebolt"
+                    ]
+                  }
+                ]
+              },
+              "default": "plain_spring"
+            },
+            "nut_type": {
+              "$ref": "#/$defs/nut_type_make",
+              "x-solidcraft-visible-when": {
+                "all": [
+                  {
+                    "field": "action",
+                    "eq": "save"
+                  },
+                  {
+                    "field": "assembly_type",
+                    "eq": "through"
+                  },
+                  {
+                    "field": "head_type",
+                    "in": [
+                      "hex",
+                      "flange",
+                      "socket",
+                      "button",
+                      "low",
+                      "ultralow",
+                      "pan",
+                      "truss",
+                      "csk",
+                      "eyebolt"
+                    ]
+                  }
+                ]
+              }
+            },
+            "tap_depth_factor": {
+              "$ref": "#/$defs/tap_depth_factor_make",
+              "x-solidcraft-visible-when": {
+                "all": [
+                  {
+                    "field": "action",
+                    "eq": "save"
+                  },
+                  {
+                    "field": "assembly_type",
+                    "eq": "tapped"
+                  }
+                ]
+              }
+            },
+            "cut_holes": {
+              "$ref": "#/$defs/cut_holes_make",
+              "x-solidcraft-section": "3. 홀 가공 · 어셈블리 옵션",
+              "x-solidcraft-visible-when": {
+                "field": "action",
+                "eq": "save"
+              }
+            },
+            "tap_hole_depth_mode": {
+              "$ref": "#/$defs/tap_hole_depth_mode_make",
+              "x-solidcraft-visible-when": {
+                "all": [
+                  {
+                    "field": "action",
+                    "eq": "save"
+                  },
+                  {
+                    "field": "assembly_type",
+                    "eq": "tapped"
+                  },
+                  {
+                    "field": "cut_holes",
+                    "eq": true
+                  }
+                ]
+              }
+            },
+            "tap_drill_tip": {
+              "$ref": "#/$defs/tap_drill_tip_make",
+              "x-solidcraft-visible-when": {
+                "all": [
+                  {
+                    "field": "action",
+                    "eq": "save"
+                  },
+                  {
+                    "field": "assembly_type",
+                    "eq": "tapped"
+                  },
+                  {
+                    "field": "cut_holes",
+                    "eq": true
+                  },
+                  {
+                    "field": "tap_hole_depth_mode",
+                    "eq": "blind"
+                  }
+                ]
+              }
+            },
+            "cut_counterbore": {
+              "$ref": "#/$defs/cut_counterbore_make",
+              "x-solidcraft-visible-when": {
+                "all": [
+                  {
+                    "field": "action",
+                    "eq": "save"
+                  },
+                  {
+                    "field": "head_type",
+                    "in": [
+                      "socket",
+                      "low"
+                    ]
+                  },
+                  {
+                    "field": "cut_holes",
+                    "eq": true
+                  }
+                ]
+              }
+            },
+            "cb_dia_extra": {
+              "$ref": "#/$defs/cb_dia_extra_make",
+              "x-solidcraft-visible-when": {
+                "all": [
+                  {
+                    "field": "action",
+                    "eq": "save"
+                  },
+                  {
+                    "field": "head_type",
+                    "in": [
+                      "socket",
+                      "low"
+                    ]
+                  },
+                  {
+                    "field": "cut_holes",
+                    "eq": true
+                  },
+                  {
+                    "field": "cut_counterbore",
+                    "eq": true
+                  }
+                ]
+              }
+            },
+            "cb_depth_extra": {
+              "$ref": "#/$defs/cb_depth_extra_make",
+              "x-solidcraft-visible-when": {
+                "all": [
+                  {
+                    "field": "action",
+                    "eq": "save"
+                  },
+                  {
+                    "field": "head_type",
+                    "in": [
+                      "socket",
+                      "low"
+                    ]
+                  },
+                  {
+                    "field": "cut_holes",
+                    "eq": true
+                  },
+                  {
+                    "field": "cut_counterbore",
+                    "eq": true
+                  }
+                ]
+              }
+            },
+            "include_chamfer": {
+              "$ref": "#/$defs/include_chamfer_make",
+              "x-solidcraft-visible-when": {
+                "field": "action",
+                "eq": "save"
+              }
+            },
+            "use_component": {
+              "$ref": "#/$defs/use_component_make",
+              "x-solidcraft-visible-when": {
+                "field": "action",
+                "eq": "save"
+              }
+            },
+            "part_source": {
+              "$ref": "#/$defs/part_source_make",
+              "x-solidcraft-visible-when": {
+                "all": [
+                  {
+                    "field": "action",
+                    "eq": "save"
+                  },
+                  {
+                    "field": "use_component",
+                    "eq": true
+                  }
+                ]
+              }
+            },
+            "share_instances": {
+              "$ref": "#/$defs/share_instances_make",
+              "x-solidcraft-visible-when": {
+                "all": [
+                  {
+                    "field": "action",
+                    "eq": "save"
+                  },
+                  {
+                    "field": "use_component",
+                    "eq": true
+                  }
+                ]
+              }
+            },
+            "merge_set_body": {
+              "$ref": "#/$defs/merge_set_body_make",
+              "x-solidcraft-visible-when": {
+                "field": "action",
+                "eq": "save"
+              }
+            }
+          },
+          "required": [
+            "slot",
+            "action"
+          ]
+        },
+        "dialog_hook": true,
+        "slots": [
+          {
+            "kind": "menu",
+            "name": "KS·JIS 프리셋 관리 (IFX Presets)"
+          },
+          {
+            "kind": "ribbon",
+            "name": "KS·JIS 프리셋 관리 (IFX Presets)"
+          }
+        ]
+      },
+      {
+        "name": "refresh-bom",
+        "kind": "command",
+        "effect": "read",
+        "slots": [],
+        "input_schema": {
+          "type": "object",
+          "title": "체결 BOM 새로고침",
+          "description": "활성 어셈블리의 IFX 체결 부품을 집계해 도킹 BOM 패널을 갱신합니다.",
+          "properties": {}
+        }
+      }
+    ],
+    "commands": [
+      "inspect.measure",
+      "solid.cylinder",
+      "solid.cone",
+      "solid.sphere",
+      "solid.box",
+      "solid.extrude",
+      "solid.pipe",
+      "solid.combine",
+      "solid.fillet",
+      "solid.thread",
+      "sketch.create",
+      "sketch.circle.center",
+      "sketch.draw.dimensioned",
+      "sketch.polygon.circumscribed",
+      "sketch.constraint.horizontal_vertical",
+      "sketch.finish",
+      "timeline.group",
+      "component.create",
+      "component.activate",
+      "component.list",
+      "component.metadata",
+      "component.metadata.set",
+      "component.delete",
+      "document.inspect",
+      "occurrence.move",
+      "model.faces",
+      "model.edges",
+      "inspect.classify_points",
+      "sketch.inspect",
+      "timeline.inspect",
+      "occurrence.ground",
+      "component.capture_position",
+      "solid.move",
+      "occurrence.copy",
+      "occurrence.properties",
+      "component.hide_history",
+      "select.set",
+      "selection.delete",
+      "parts.library",
+      "parts.insert",
+      "parts.resize",
+      "component.insert_design",
+      "component.relink",
+      "plugin.preview",
+      "solid.hole",
+      "material.assign",
+      "appearance.assign",
+      "component.properties"
+    ],
+    "limits": {
+      "fuel": 50000000000,
+      "memory_mib": 128,
+      "deadline_ms": 30000
+    },
+    "permissions": {
+      "files": [
+        {
+          "name": "ifx-lib",
+          "read": true,
+          "write": false
+        }
+      ],
+      "clock": false,
+      "command_groups": [
+        "file"
+      ]
+    },
+    "listeners": [
+      {
+        "entry": "refresh-bom",
+        "on": [
+          "design.changed"
+        ]
+      }
+    ],
+    "ui": {
+      "ui_version": 1,
+      "panels": [
+        {
+          "id": "ifx-bom",
+          "title": "KS·JIS 체결 BOM 요약",
+          "zones": [
+            "right",
+            "bottom"
+          ],
+          "layout": {
+            "file": "layouts/ifx-bom.json"
+          }
+        }
+      ],
+      "workspaces": []
+    }
+  },
+  "updates": {
+    "github": "nihaou/ks-jis-ifx"
+  }
+}

@@ -1,0 +1,106 @@
+{
+  "root": 0,
+  "nodes": [
+    {
+      "widget": {
+        "group": [
+          1,
+          2,
+          3,
+          4
+        ]
+      }
+    },
+    {
+      "widget": {
+        "toolbar": [
+          {
+            "label": "BOM 새로고침",
+            "icon": null,
+            "entry": "refresh-bom"
+          }
+        ]
+      }
+    },
+    {
+      "widget": {
+        "text": "활성 어셈블리의 IFX 체결 세트 · 볼트 · 와셔 · 너트 실시간 집계"
+      }
+    },
+    {
+      "widget": {
+        "form": {
+          "bind": "/summary",
+          "fields": [
+            {
+              "key": "design_name",
+              "label": "활성 도면",
+              "kind": "text",
+              "choices": [],
+              "on_change": null
+            },
+            {
+              "key": "total_sets",
+              "label": "체결 세트 수",
+              "kind": "number",
+              "choices": [],
+              "on_change": null
+            },
+            {
+              "key": "total_parts",
+              "label": "총 체결 부품 수",
+              "kind": "number",
+              "choices": [],
+              "on_change": null
+            },
+            {
+              "key": "total_mass_g",
+              "label": "총 체결 중량 (g)",
+              "kind": "number",
+              "choices": [],
+              "on_change": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "widget": {
+        "table": {
+          "bind": "/bom",
+          "row_id": "id",
+          "columns": [
+            {
+              "key": "kind",
+              "label": "구분",
+              "unit": null
+            },
+            {
+              "key": "spec",
+              "label": "규격 / 품명",
+              "unit": null
+            },
+            {
+              "key": "qty",
+              "label": "수량",
+              "unit": null
+            },
+            {
+              "key": "finish",
+              "label": "재질",
+              "unit": null
+            },
+            {
+              "key": "mass_g",
+              "label": "중량 (g)",
+              "unit": null
+            }
+          ],
+          "select": "single",
+          "on_select": null,
+          "on_edit": null
+        }
+      }
+    }
+  ]
+}

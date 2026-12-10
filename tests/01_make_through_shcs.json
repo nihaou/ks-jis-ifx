@@ -1,0 +1,29 @@
+{
+  "entry": "make-fastener",
+  "description": "Through SHCS M8 on TopPlate planar face with native solid.hole counterbore, washers, nut, and SCM435 finish",
+  "design": "fixtures/plate_holes.sc",
+  "params": {
+    "hole_edges": [{"kind": "face", "body": "TopPlate", "point": [30.0, 30.0, 12.0]}],
+    "face_pick_mode": "click",
+    "assembly_type": "through",
+    "head_type": "socket",
+    "size": "M8",
+    "grip_thickness": 12.0,
+    "top_washer": "none",
+    "bottom_washer": "plain",
+    "nut_type": "type1",
+    "finish": "scm435_black",
+    "cut_holes": true,
+    "cut_counterbore": true,
+    "part_source": "parametric"
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "count": 1,
+        "head_type": "socket",
+        "nut_type": "type1"
+      }
+    }
+  }
+}

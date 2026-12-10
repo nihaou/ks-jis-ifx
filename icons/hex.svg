@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Hex Bolt</title>
+  <path d="M10 10L20 10L20 25L10 25Z" fill="#236ead" stroke="#34465b" stroke-width="2.55" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M23 10L41 10L41 25L23 25Z" fill="#236ead" stroke="#34465b" stroke-width="2.55" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M44 10L54 10L54 25L44 25Z" fill="#236ead" stroke="#34465b" stroke-width="2.55" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M23.5 29.0L40.5 29.0L40.5 33.0L41.5 34.1L37.0 38.0L41.5 41.2L37.0 45.2L41.5 48.4L37.0 52.4L40.5 54.5L37.5 58.0L26.5 58.0L23.5 54.5L27.0 52.4L22.5 48.4L27.0 45.2L22.5 41.2L27.0 38.0L22.5 34.1L23.5 33.0Z" fill="#8e9faf" stroke="#34465b" stroke-width="2.55" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>

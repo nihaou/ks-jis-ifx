@@ -1,0 +1,51 @@
+{
+  "entry": "make-fastener",
+  "description": "Hybrid mode with dual-state spring_jis_b1251.sc uses compressed M8_flat row (2.00mm flat) on top & bottom",
+  "design": "fixtures/plate_holes.sc",
+  "grants": {
+    "command_groups": [
+      "file"
+    ],
+    "folders": [
+      {
+        "name": "ifx-lib",
+        "read": true,
+        "from": "fixtures/ifx-lib"
+      }
+    ]
+  },
+  "params": {
+    "hole_edges": [
+      {
+        "kind": "face",
+        "body": "TopPlate",
+        "point": [
+          30.0,
+          30.0,
+          12.0
+        ]
+      }
+    ],
+    "face_pick_mode": "click",
+    "assembly_type": "through",
+    "head_type": "socket",
+    "size": "M8",
+    "grip_thickness": 12.0,
+    "top_washer": "spring",
+    "bottom_washer": "plain_spring",
+    "nut_type": "type1",
+    "finish": "auto",
+    "cut_holes": false,
+    "cut_counterbore": false,
+    "part_source": "hybrid_builtin_first"
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "count": 1,
+        "head_type": "socket",
+        "nut_type": "type1"
+      }
+    }
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "entry": "make-fastener",
+  "description": "Batch 2x hex bolts M8 on TopPlate with shared instances and Brass PBR finish",
+  "design": "fixtures/plate_holes.sc",
+  "params": {
+    "hole_edges": [
+      {"kind": "face", "body": "TopPlate", "point": [30.0, 30.0, 12.0]},
+      {"kind": "face", "body": "TopPlate", "point": [75.0, 30.0, 12.0]}
+    ],
+    "face_pick_mode": "click",
+    "assembly_type": "through",
+    "head_type": "hex",
+    "size": "M8",
+    "grip_thickness": 12.0,
+    "top_washer": "none",
+    "bottom_washer": "plain",
+    "nut_type": "type1",
+    "finish": "brass",
+    "cut_holes": false,
+    "part_source": "parametric"
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "count": 2,
+        "head_type": "hex"
+      }
+    }
+  }
+}

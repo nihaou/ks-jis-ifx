@@ -1,0 +1,26 @@
+{
+  "entry": "edit-fastener",
+  "description": "Edit placed IFX SHCS M8 fastener to Hex Bolt M10 with Stainless Steel SUS304 finish",
+  "design": "fixtures/placed_ifx.sc",
+  "params": {
+    "selection": [
+      {
+        "type": "body",
+        "name": "IFX_M8x16_P1_R3_socket",
+        "occurrence": 7,
+        "path": [5, 7]
+      }
+    ],
+    "edit_scope": "same_spec",
+    "head_type": "hex",
+    "size": "M10",
+    "finish": "sus304"
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "status": "ok"
+      }
+    }
+  }
+}

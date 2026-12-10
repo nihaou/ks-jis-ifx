@@ -1,0 +1,19 @@
+{
+  "entry": "manage-presets",
+  "description": "Save a custom user preset slot via user-storage@0.1",
+  "params": {
+    "slot": "user_1",
+    "action": "save",
+    "preset_name": "M8 SHCS Test",
+    "assembly_type": "through",
+    "head_type": "socket",
+    "size": "M8"
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "status": "ok"
+      }
+    }
+  }
+}

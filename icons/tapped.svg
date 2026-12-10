@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Tapped Blind Hole Fastening</title>
+  <path d="M14 5L24 5L24 13L40 13L40 5L50 5L50 18L14 18Z" fill="#236ead" stroke="#34465b" stroke-width="2.55" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M25 21L39 21L39 42L32 47L25 42Z" fill="#8e9faf" stroke="#34465b" stroke-width="2.55" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M11 23L14.5 23L14.5 25L21 29L14.5 33L21 37L14.5 41L21 45L14.5 49L32 54L49.5 49L43 45L49.5 41L43 37L49.5 33L43 29L49.5 25L49.5 23L53 23L53 52L32 58L11 52Z" fill="#b9ddf8" stroke="#34465b" stroke-width="2.55" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>

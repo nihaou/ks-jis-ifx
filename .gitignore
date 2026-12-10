@@ -1,0 +1,11 @@
+/target/
+/ifx-lib/
+/temp_*/
+*.zip
+*.wasm
+*.log
+*.bak
+__pycache__/
+*.py[cod]
+.DS_Store
+Thumbs.db

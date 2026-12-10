@@ -1,0 +1,106 @@
+{
+  "root": 0,
+  "nodes": [
+    {
+      "widget": {
+        "group": [
+          1,
+          2,
+          3,
+          4
+        ]
+      }
+    },
+    {
+      "widget": {
+        "toolbar": [
+          {
+            "label": "Refresh BOM",
+            "icon": null,
+            "entry": "refresh-bom"
+          }
+        ]
+      }
+    },
+    {
+      "widget": {
+        "text": "Live IFX fastener sets, bolts, washers & nuts BOM"
+      }
+    },
+    {
+      "widget": {
+        "form": {
+          "bind": "/summary",
+          "fields": [
+            {
+              "key": "design_name",
+              "label": "Active Design",
+              "kind": "text",
+              "choices": [],
+              "on_change": null
+            },
+            {
+              "key": "total_sets",
+              "label": "Fastener Sets",
+              "kind": "number",
+              "choices": [],
+              "on_change": null
+            },
+            {
+              "key": "total_parts",
+              "label": "Total Fasteners",
+              "kind": "number",
+              "choices": [],
+              "on_change": null
+            },
+            {
+              "key": "total_mass_g",
+              "label": "Total Mass (g)",
+              "kind": "number",
+              "choices": [],
+              "on_change": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "widget": {
+        "table": {
+          "bind": "/bom",
+          "row_id": "id",
+          "columns": [
+            {
+              "key": "kind",
+              "label": "Type",
+              "unit": null
+            },
+            {
+              "key": "spec",
+              "label": "Fastener Spec",
+              "unit": null
+            },
+            {
+              "key": "qty",
+              "label": "Qty",
+              "unit": null
+            },
+            {
+              "key": "finish",
+              "label": "Material",
+              "unit": null
+            },
+            {
+              "key": "mass_g",
+              "label": "Mass (g)",
+              "unit": null
+            }
+          ],
+          "select": "single",
+          "on_select": null,
+          "on_edit": null
+        }
+      }
+    }
+  ]
+}

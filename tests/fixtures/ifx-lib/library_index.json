@@ -1,0 +1,46 @@
+{
+  "generator_version": "0.15.1",
+  "profile": "core",
+  "threads": "modeled",
+  "finish": "realistic",
+  "files": {
+    "washers/plain_jis_b1256.sc": [
+      "M3",
+      "M4",
+      "M5",
+      "M6",
+      "M8",
+      "M10",
+      "M12",
+      "M16",
+      "M20",
+      "M24",
+      "M30"
+    ],
+    "washers/spring_jis_b1251.sc": [
+      "M3",
+      "M3_flat",
+      "M4",
+      "M4_flat",
+      "M5",
+      "M5_flat",
+      "M6",
+      "M6_flat",
+      "M8",
+      "M8_flat",
+      "M10",
+      "M10_flat",
+      "M12",
+      "M12_flat",
+      "M16",
+      "M16_flat",
+      "M20",
+      "M20_flat",
+      "M24",
+      "M24_flat",
+      "M30",
+      "M30_flat"
+    ]
+  },
+  "total_configurations": 33
+}
