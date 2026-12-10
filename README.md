@@ -2,7 +2,7 @@
 
 Creo IFX 스타일의 **SolidCraft용 KS·JIS 표준 체결(볼트·와셔·너트·카운터보어/탭 홀 가공) 플러그인**입니다.
 
-- **최신 버전:** `v0.15.1`
+- **최신 버전:** `v0.1.0`
 - **지원 호스트:** SolidCraft `0.55.0` 이상 (`craft:plugin@0.2.0`)
 - **자동 업데이트:** SolidCraft `Preferences > Plugins`에서 새 릴리스 자동 감지 지원 (`updates.github: nihaou/ks-jis-ifx`)
 
@@ -14,7 +14,7 @@ Creo IFX 스타일의 **SolidCraft용 KS·JIS 표준 체결(볼트·와셔·너�
   - 스케치 원·점, 원형 모서리, 원통 내벽, 카운터보어/평면을 선택해 호칭 지름·축 방향·체결 두께를 자동 계산하고 여러 홀에 일괄 배치합니다.
   - 11종 볼트 머리(육각, 플랜지, 렌치, 버튼, 저두, 극저두, 팬, 트러스, 접시, 멈춤나사, 아이볼트), 평/스프링와셔, 1종/3종/나일록 너트 지원.
   - 네이티브 `solid.hole` 기반 관통 홀·블라인드 탭 홀(118° 드릴 팁)·카운터보어 자동 가공.
-- **이중 상태(Dual-State) 스프링와셔 (`v0.15.1`)**
+- **이중 상태(Dual-State) 스프링와셔**
   - 단품 파일(`washers/spring_jis_b1251.sc`)의 기본 행(`M3`~`M30`)은 자유 상태 3D 헬리컬 코일을 유지하면서, 어셈블리에 조립될 때만 압축 평면 행(`M3_flat`~`M30_flat`, 정확히 `sw_t` 밀착 + 모따기·사선 절개)을 자동 배치합니다.
   - `ifx-lib` 미연결/구버전 환경에서도 평탄 분할 링 파라메트릭으로 자동 폴백합니다.
 - **체결 일괄 수정 (`edit-fastener`) & 프리셋 관리 (`manage-presets`)**
@@ -37,7 +37,7 @@ Creo IFX 스타일의 **SolidCraft용 KS·JIS 표준 체결(볼트·와셔·너�
 3. 권한 확인 창에서 **`file` 명령 그룹**을 승인하고(외부 `.sc` 패밀리 라이브러리를 사용할 경우 `ifx-lib` 폴더 경로 선택), **Install**을 클릭합니다.
 
 ### 방법 2: Releases에서 ZIP 다운로드 후 설치
-1. [Releases](https://github.com/nihaou/ks-jis-ifx/releases/latest)에서 `ks-jis-ifx-0.15.1.zip`을 다운로드합니다.
+1. [Releases](https://github.com/nihaou/ks-jis-ifx/releases/latest)에서 `ks-jis-ifx-0.1.0.zip`을 다운로드합니다.
 2. SolidCraft에서 **Preferences > Plugins > Install plugin…** 으로 ZIP 파일을 선택해 설치합니다.
 
 ---
@@ -64,6 +64,6 @@ Creo IFX 스타일의 **SolidCraft용 KS·JIS 표준 체결(볼트·와셔·너�
   ```powershell
   cargo test --lib
   cargo clippy --target wasm32-unknown-unknown -- -D warnings
-  solidcraft-cli plugin check ks-jis-ifx-0.15.1.zip --json
+  solidcraft-cli plugin check ks-jis-ifx-0.1.0.zip --json
   solidcraft-cli plugin test . --json --require-cases
   ```

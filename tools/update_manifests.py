@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Update ks-jis-ifx plugin.json & plugin.en.json and external UI layouts to v0.15.1."""
+"""Update ks-jis-ifx plugin.json & plugin.en.json and external UI layouts to v0.1.0."""
 import json
 from pathlib import Path
 
@@ -134,7 +134,7 @@ def insert_after(d: dict, after_key: str, new_key: str, new_val: dict) -> dict:
 
 def update_manifest(path: Path, is_en: bool) -> dict:
     pj = json.loads(path.read_text(encoding="utf-8"))
-    pj["version"] = "0.15.1"
+    pj["version"] = "0.1.0"
     pj["min_host_version"] = "0.55.0"
     pj["updates"] = {"github": "nihaou/ks-jis-ifx"}
     pj["capabilities"] = [
@@ -241,7 +241,7 @@ def main():
 
     ko_len = len(json.dumps(ko_pj, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
     en_len = len(json.dumps(en_pj, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
-    print(f"Updated ks-jis-ifx manifests & layouts (v0.15.1): KO={ko_len:,} B, EN={en_len:,} B (limit 65,536 B), parity OK!")
+    print(f"Updated ks-jis-ifx manifests & layouts (v0.1.0): KO={ko_len:,} B, EN={en_len:,} B (limit 65,536 B), parity OK!")
 
 
 if __name__ == "__main__":

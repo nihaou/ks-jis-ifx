@@ -1,4 +1,4 @@
-//! SolidCraft KS·JIS 지능형 체결 (IFX v0.15.1) 도킹 패널 & 실시간 체결 BOM 모듈
+//! SolidCraft KS·JIS 지능형 체결 (IFX v0.1.0) 도킹 패널 & 실시간 체결 BOM 모듈
 //!
 //! `ui@0.1` + `design@0.1` (`panel-dialog-plugin` 월드)를 구현하며,
 //! `design.changed` 리스너 및 체결 생성·수정 완료 시 활성 어셈블리의

@@ -1,7 +1,7 @@
 {
   "id": "ks-jis-ifx",
   "name": "KS/JIS Intelligent Fastener (IFX)",
-  "version": "0.15.1",
+  "version": "0.1.0",
   "min_host_version": "0.55.0",
   "description": "Creo IFX-style KS/JIS fastener plugin combining SolidCraft Standard Parts, .sc Family Table links (reuse:true), auto-generator, and shared parametric fallback.",
   "capabilities": [

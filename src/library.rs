@@ -1,4 +1,4 @@
-//! 하이브리드 표준 부품 공급기 (v0.15.1):
+//! 하이브리드 표준 부품 공급기 (v0.1.0):
 //! - SolidCraft 내장 표준 부품(`parts.library` / `parts.insert`) + 로컬 Z 방향·안착면·실측 두께 자동 캘리브레이션
 //! - Creo 패밀리 테이블 방식 외부 `.sc` 라이브러리(`component.insert_design` + `configuration` + `reuse: true`)
 //! - 조립용 스프링와셔(JIS B 1251)는 단품 자유 상태(`M8` 헬리컬)와 구분해 압축 평면 구성(`M8_flat`) 또는 평탄 분할 링으로 자동 배치

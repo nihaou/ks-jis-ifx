@@ -1,6 +1,6 @@
 [package]
 name = "ks-jis-ifx"
-version = "0.15.1"
+version = "0.1.0"
 edition = "2021"
 
 [lib]

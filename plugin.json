@@ -1,7 +1,7 @@
 {
   "id": "ks-jis-ifx",
   "name": "KS·JIS 지능형 체결 (IFX)",
-  "version": "0.15.1",
+  "version": "0.1.0",
   "min_host_version": "0.55.0",
   "description": "Creo IFX 스타일 KS·JIS 체결 플러그인: 내장 표준 부품, .sc 패밀리 테이블(reuse:true), 라이브러리 자동 생성기, 공유 파라메트릭 하이브리드 지원.",
   "capabilities": [
