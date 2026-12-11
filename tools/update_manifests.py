@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Update ks-jis-ifx plugin.json & plugin.en.json and external UI layouts to v0.1.0."""
+"""Update ks-jis-ifx plugin.json & plugin.en.json and external UI layouts to v0.2.0 (SolidCraft 0.61.0+)."""
 import json
 from pathlib import Path
 
@@ -134,8 +134,8 @@ def insert_after(d: dict, after_key: str, new_key: str, new_val: dict) -> dict:
 
 def update_manifest(path: Path, is_en: bool) -> dict:
     pj = json.loads(path.read_text(encoding="utf-8"))
-    pj["version"] = "0.1.0"
-    pj["min_host_version"] = "0.55.0"
+    pj["version"] = "0.2.0"
+    pj["min_host_version"] = "0.61.0"
     pj["updates"] = {"github": "nihaou/ks-jis-ifx"}
     pj["capabilities"] = [
         "commands@0.2",
@@ -145,11 +145,25 @@ def update_manifest(path: Path, is_en: bool) -> dict:
         "ui@0.1",
     ]
 
+    # SolidCraft v0.60+ native length fields ("unit": "mm" enables unit conversion & arithmetic expressions)
+    defs = pj.get("$defs", {})
+    for dk in ("grip_thickness_make", "manual_length", "cb_dia_extra_make", "cb_depth_extra_make"):
+        if dk in defs and isinstance(defs[dk], dict):
+            defs[dk]["unit"] = "mm"
+
     rt = pj["runtime"]
     # Remove host_calls > 256 so default host policy passes `plugin check` out of the box
     limits = rt.get("limits", {})
     limits.pop("host_calls", None)
     rt["limits"] = limits
+
+    rt["ribbon_groups"] = [
+        {
+            "label": ("KS/JIS Fasteners (IFX)" if is_en else "KS·JIS 체결 (IFX)"),
+            "icon": "icons/ifx.svg",
+            "entries": ["make-fastener", "edit-fastener", "manage-presets"],
+        }
+    ]
 
     cmds = list(rt.get("commands", []))
     for extra in ("solid.hole", "material.assign", "appearance.assign", "component.properties"):
@@ -157,18 +171,51 @@ def update_manifest(path: Path, is_en: bool) -> dict:
             cmds.append(extra)
     rt["commands"] = cmds
 
+    slot_labels = {
+        "make-fastener": ("KS/JIS Fasteners (IFX)" if is_en else "KS·JIS 체결 (IFX)"),
+        "edit-fastener": ("Edit Fasteners (IFX)" if is_en else "KS·JIS 체결 수정 (IFX)"),
+        "manage-presets": ("Fastener Presets (IFX)" if is_en else "KS·JIS 프리셋 관리 (IFX)"),
+    }
+
     entries = [e for e in rt["entries"] if e.get("name") != "refresh-bom"]
     for e in entries:
         ename = e.get("name")
+        if ename in slot_labels:
+            lbl = slot_labels[ename]
+            e["slots"] = [
+                {"kind": "menu", "name": "Plugins", "label": lbl},
+                {"kind": "ribbon", "name": "Model", "label": lbl, "model_group": False},
+            ]
         props = e.get("input_schema", {}).get("properties", {})
         if ename == "make-fastener":
-            e["input_schema"]["properties"] = insert_after(
-                props, "thread_mode", "finish", make_finish_prop(is_en, False)
-            )
+            props = insert_after(props, "thread_mode", "finish", make_finish_prop(is_en, False))
+            # v0.61.0 dynamic hook choices for saved preset names in dropdown
+            if "preset" in props and isinstance(props["preset"], dict):
+                pr = props["preset"]
+                pr.pop("oneOf", None)
+                pr.pop("enum", None)
+                pr["type"] = "string"
+                pr["x-solidcraft-choices"] = "hook"
+                pr["default"] = "custom"
+            e["input_schema"]["properties"] = props
         elif ename == "edit-fastener":
-            e["input_schema"]["properties"] = insert_after(
-                props, "thread_mode", "finish", make_finish_prop(is_en, True)
-            )
+            props = insert_after(props, "thread_mode", "finish", make_finish_prop(is_en, True))
+            if "grip_thickness_override" in props and isinstance(props["grip_thickness_override"], dict):
+                props["grip_thickness_override"]["unit"] = "mm"
+            e["input_schema"]["properties"] = props
+        elif ename == "manage-presets":
+            if "slot" in props and isinstance(props["slot"], dict):
+                props["slot"] = {
+                    "type": "string",
+                    "title": (
+                        "Preset Slot (Saved Globally on PC)"
+                        if is_en
+                        else "프리셋 슬롯 (PC 전역 영구 저장)"
+                    ),
+                    "x-solidcraft-choices": "hook",
+                    "default": "user_1",
+                }
+            e["input_schema"]["properties"] = props
 
     entries.append({
         "name": "refresh-bom",
@@ -241,7 +288,7 @@ def main():
 
     ko_len = len(json.dumps(ko_pj, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
     en_len = len(json.dumps(en_pj, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
-    print(f"Updated ks-jis-ifx manifests & layouts (v0.1.0): KO={ko_len:,} B, EN={en_len:,} B (limit 65,536 B), parity OK!")
+    print(f"Updated ks-jis-ifx manifests & layouts (v0.2.0): KO={ko_len:,} B, EN={en_len:,} B (limit 131,072 B), parity OK!")
 
 
 if __name__ == "__main__":

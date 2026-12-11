@@ -1,4 +1,4 @@
-//! SolidCraft KS·JIS 지능형 체결 (IFX v0.1.0, craft:plugin@0.2.0)
+//! SolidCraft KS·JIS 지능형 체결 (IFX v0.2.0, craft:plugin@0.2.0)
 //! - 모듈 분리 구조: geom(3D 수학/파싱) · selection(B-rep/스케치/모서리선 해석) ·
 //!   cutting(네이티브 solid.hole/카운터보어/3D 폴백 가공) · fastener(11종 볼트/와셔/너트/PBR 마감) ·
 //!   edit(IFX Edit) · library(내장 표준품+패밀리 테이블) · presets(user-storage@0.1) ·

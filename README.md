@@ -2,8 +2,8 @@
 
 Creo IFX 스타일의 **SolidCraft용 KS·JIS 표준 체결(볼트·와셔·너트·카운터보어/탭 홀 가공) 플러그인**입니다.
 
-- **최신 버전:** `v0.1.0`
-- **지원 호스트:** SolidCraft `0.55.0` 이상 (`craft:plugin@0.2.0`)
+- **최신 버전:** `v0.2.0`
+- **지원 호스트:** SolidCraft `0.61.0` 이상 (`craft:plugin@0.2.0`)
 - **자동 업데이트:** SolidCraft `Preferences > Plugins`에서 새 릴리스 자동 감지 지원 (`updates.github: nihaou/ks-jis-ifx`)
 
 ---
@@ -19,7 +19,12 @@ Creo IFX 스타일의 **SolidCraft용 KS·JIS 표준 체결(볼트·와셔·너�
   - `ifx-lib` 미연결/구버전 환경에서도 평탄 분할 링 파라메트릭으로 자동 폴백합니다.
 - **체결 일괄 수정 (`edit-fastener`) & 프리셋 관리 (`manage-presets`)**
   - 이미 배치된 체결 부품을 선택해 규격·길이·와셔·너트·방향을 일괄 수정하고, PC 전역 사용자 프리셋 슬롯(1~5)을 저장/불러오기 할 수 있습니다.
-- **도킹 체결 BOM 패널 (`ifx-bom`)**
+- **SolidCraft v0.61.0 네이티브 연동 (`v0.2.0`)**
+  - **도면 Parts List(부품표) & 표제란 자동 연동**: 생성되는 모든 볼트·와셔·너트에 표준 `part_number`(예: `JIS-B1176-M8x30`, `JIS-B1251-SW-M8`), `description`, `properties`(규격·재질·표면처리)를 자동 기록해 도면 Parts List 배치 시 규격·수량이 즉시 집계됩니다.
+  - **동적 프리셋 드롭다운 (`x-solidcraft-choices: "hook"`)**: `user-storage`에 저장한 사용자 프리셋의 실제 이름과 규격 요약이 체결/프리셋 관리 드롭다운에 실시간 표시됩니다.
+  - **네이티브 길이 수식 입력 (`unit: "mm"`)**: 체결 두께·볼트 길이·카운터보어 여유 입력란에서 설계 단위 변환과 수식 입력(`12+8`, `1/4 in`)을 지원합니다.
+  - **통합 리본 드롭다운 (`ribbon_groups`)**: 체결·체결 수정·프리셋 관리 3종을 Model 리본의 단일 `KS·JIS 체결 (IFX)` 드롭다운으로 깔끔하게 정리했습니다.
+- **실시간 체결 BOM 도킹 패널 (`ifx-bom`)**
   - 활성 어셈블리의 IFX 체결 부품을 규격·강종별로 실시간 집계하는 도킹 패널(`ui@0.1` + `design@0.1`)을 제공합니다.
 - **하이브리드 부품 공급 + `.sc` 패밀리 테이블 생성기 (`tools/generate_ifx_library.py`)**
   - SolidCraft 내장 표준 부품(`parts.insert`), 외부 `.sc` 패밀리 테이블(`ifx-lib`, `reuse: true`), 공유 파라메트릭 5가지 모드를 지원합니다.
@@ -37,7 +42,7 @@ Creo IFX 스타일의 **SolidCraft용 KS·JIS 표준 체결(볼트·와셔·너�
 3. 권한 확인 창에서 **`file` 명령 그룹**을 승인하고(외부 `.sc` 패밀리 라이브러리를 사용할 경우 `ifx-lib` 폴더 경로 선택), **Install**을 클릭합니다.
 
 ### 방법 2: Releases에서 ZIP 다운로드 후 설치
-1. [Releases](https://github.com/nihaou/ks-jis-ifx/releases/latest)에서 `ks-jis-ifx-0.1.0.zip`을 다운로드합니다.
+1. [Releases](https://github.com/nihaou/ks-jis-ifx/releases/latest)에서 `ks-jis-ifx-0.2.0.zip`을 다운로드합니다.
 2. SolidCraft에서 **Preferences > Plugins > Install plugin…** 으로 ZIP 파일을 선택해 설치합니다.
 
 ---
@@ -64,7 +69,7 @@ Creo IFX 스타일의 **SolidCraft용 KS·JIS 표준 체결(볼트·와셔·너�
   ```powershell
   cargo test --lib
   cargo clippy --target wasm32-unknown-unknown -- -D warnings
-  solidcraft-cli plugin check ks-jis-ifx-0.1.0.zip --json
+  solidcraft-cli plugin check ks-jis-ifx-0.2.0.zip --json
   solidcraft-cli plugin test . --json --require-cases
   ```
 

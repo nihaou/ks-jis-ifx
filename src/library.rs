@@ -1,4 +1,4 @@
-//! 하이브리드 표준 부품 공급기 (v0.1.0):
+//! 하이브리드 표준 부품 공급기 (v0.2.0):
 //! - SolidCraft 내장 표준 부품(`parts.library` / `parts.insert`) + 로컬 Z 방향·안착면·실측 두께 자동 캘리브레이션
 //! - Creo 패밀리 테이블 방식 외부 `.sc` 라이브러리(`component.insert_design` + `configuration` + `reuse: true`)
 //! - 조립용 스프링와셔(JIS B 1251)는 단품 자유 상태(`M8` 헬리컬)와 구분해 압축 평면 구성(`M8_flat`) 또는 평탄 분할 링으로 자동 배치
@@ -187,20 +187,90 @@ pub(crate) fn compute_calibrated_world_pose(
     (origin, pose_dir)
 }
 
+/// 하이브리드 와셔·너트의 `part_key`에서 SolidCraft v0.61.0 도면 Parts List용
+/// 표준 품번(`part_number`), 품명(`description`), 규격(`standard`)을 추출합니다.
+fn hardware_bom_from_part_key(part_key: &str) -> Option<(String, String, &'static str)> {
+    let extract_m = |s: &str| -> Option<String> {
+        for tok in s.split(['|', '_', '/', '.']) {
+            if tok.starts_with('M') && tok.len() >= 2 && tok[1..].chars().all(|c| c.is_ascii_digit()) {
+                return Some(tok.to_string());
+            }
+        }
+        None
+    };
+    let sz = extract_m(part_key)?;
+    if part_key.contains("washer:plain")
+        || part_key.contains("plain_jis_b1256")
+        || part_key.starts_with("PARA_PW_")
+    {
+        return Some((
+            format!("JIS-B1256-PW-{sz}"),
+            tr!(format!("평와셔 {sz} (JIS B 1256)"), format!("Plain Washer {sz} (JIS B 1256)")),
+            "KS B 1326 / JIS B 1256",
+        ));
+    }
+    if part_key.contains("washer:spring")
+        || part_key.contains("spring_jis_b1251")
+        || part_key.starts_with("PARA_SW_")
+    {
+        return Some((
+            format!("JIS-B1251-SW-{sz}"),
+            tr!(format!("스프링와셔 {sz} (JIS B 1251)"), format!("Spring Lock Washer {sz} (JIS B 1251)")),
+            "KS B 1324 / JIS B 1251",
+        ));
+    }
+    if part_key.contains("nut:nyloc")
+        || part_key.contains("nyloc_din985")
+        || part_key.starts_with("PARA_NUT_nyloc_")
+    {
+        return Some((
+            format!("DIN-985-NYLOC-{sz}"),
+            tr!(format!("나일론 로크너트 {sz} (DIN 985)"), format!("Nylon Lock Nut {sz} (DIN 985)")),
+            "DIN 985 / ISO 10511",
+        ));
+    }
+    if part_key.contains("nut:type3")
+        || part_key.contains("hex3_jis_b1181")
+        || part_key.starts_with("PARA_NUT_type3_")
+    {
+        return Some((
+            format!("JIS-B1181-NUT3-{sz}"),
+            tr!(format!("육각너트 3종 {sz} (JIS B 1181)"), format!("Hex Jam Nut Type 3 {sz} (JIS B 1181)")),
+            "KS B 1012 / JIS B 1181",
+        ));
+    }
+    if part_key.contains("nut:type1")
+        || part_key.contains("hex1_jis_b1181")
+        || part_key.starts_with("PARA_NUT_type1_")
+    {
+        return Some((
+            format!("JIS-B1181-NUT1-{sz}"),
+            tr!(format!("육각너트 1종 {sz} (JIS B 1181)"), format!("Hex Nut Type 1 {sz} (JIS B 1181)")),
+            "KS B 1012 / JIS B 1181",
+        ));
+    }
+    None
+}
+
 fn save_part_pose_meta(comp_id: &str, meta: &StoredPartMeta) {
     if !is_numeric_comp_id(comp_id) {
         return;
     }
     if let Ok(obj) = serde_json::to_value(meta) {
-        let _ = run_cmd(
-            "component.metadata.set",
-            json!({
-                "component": comp_ref_json(comp_id),
-                "values": {
-                    IFX_PART_META_NS: obj
-                }
-            }),
-        );
+        let mut payload = json!({
+            "component": comp_ref_json(comp_id),
+            "values": {
+                IFX_PART_META_NS: obj
+            }
+        });
+        if let Some((pn, desc, std_full)) = hardware_bom_from_part_key(&meta.part_key) {
+            if let Some(map) = payload.as_object_mut() {
+                map.insert("part_number".to_string(), json!(pn));
+                map.insert("description".to_string(), json!(desc));
+                map.insert("properties".to_string(), json!({ "standard": std_full }));
+            }
+        }
+        let _ = run_cmd("component.metadata.set", payload);
     }
 }
 

@@ -1,8 +1,8 @@
 {
   "id": "ks-jis-ifx",
   "name": "KS/JIS Intelligent Fastener (IFX)",
-  "version": "0.1.0",
-  "min_host_version": "0.55.0",
+  "version": "0.2.0",
+  "min_host_version": "0.61.0",
   "description": "Creo IFX-style KS/JIS fastener plugin combining SolidCraft Standard Parts, .sc Family Table links (reuse:true), auto-generator, and shared parametric fallback.",
   "capabilities": [
     "commands@0.2",
@@ -221,7 +221,8 @@
       "title": "Grip Thickness t (mm, used when bottom face is omitted)",
       "minimum": 1,
       "maximum": 200,
-      "default": 20
+      "default": 20,
+      "unit": "mm"
     },
     "length_mode_make": {
       "type": "string",
@@ -247,7 +248,8 @@
       },
       "minimum": 4,
       "maximum": 400,
-      "default": 35
+      "default": 35,
+      "unit": "mm"
     },
     "washer_make": {
       "type": "string",
@@ -488,7 +490,8 @@
       },
       "minimum": 0,
       "maximum": 20,
-      "default": 0
+      "default": 0,
+      "unit": "mm"
     },
     "cb_depth_extra_make": {
       "type": "number",
@@ -515,7 +518,8 @@
       },
       "minimum": 0,
       "maximum": 20,
-      "default": 0
+      "default": 0,
+      "unit": "mm"
     },
     "user_slots_only": {
       "type": "string",
@@ -659,57 +663,8 @@
               "title": "Fastener Preset (6 Built-in · My Presets 1-5)",
               "description": "Choose a built-in engineering preset or a saved custom preset (1-5) from user-storage to auto-populate bolt, washer, nut, and hole cutting options.",
               "x-solidcraft-section": "2. Preset & Fastener Spec",
-              "oneOf": [
-                {
-                  "const": "custom",
-                  "title": "Custom (Manual)"
-                },
-                {
-                  "const": "machinery_shcs",
-                  "title": "Machinery & Jig (Socket Through + CBore)"
-                },
-                {
-                  "const": "machinery_tap",
-                  "title": "Frame Tapped (Socket Blind 118 deg + CBore)"
-                },
-                {
-                  "const": "plate_flange",
-                  "title": "Sheet/Profile (Flange + Nyloc Nut)"
-                },
-                {
-                  "const": "cover_csk",
-                  "title": "Cover/Panel (Countersunk + Blind Tap/CSK)"
-                },
-                {
-                  "const": "light_pan",
-                  "title": "Electronics/Bracket (Pan Head + Tapped)"
-                },
-                {
-                  "const": "heavy_hex",
-                  "title": "Heavy Structural (Hex + Top/Bottom Washers)"
-                },
-                {
-                  "const": "user_1",
-                  "title": "* My Preset 1 (User Saved)"
-                },
-                {
-                  "const": "user_2",
-                  "title": "* My Preset 2 (User Saved)"
-                },
-                {
-                  "const": "user_3",
-                  "title": "* My Preset 3 (User Saved)"
-                },
-                {
-                  "const": "user_4",
-                  "title": "* My Preset 4 (User Saved)"
-                },
-                {
-                  "const": "user_5",
-                  "title": "* My Preset 5 (User Saved)"
-                }
-              ],
-              "default": "custom"
+              "default": "custom",
+              "x-solidcraft-choices": "hook"
             },
             "assembly_type": {
               "$ref": "#/$defs/assembly_type_make",
@@ -1242,11 +1197,14 @@
         "slots": [
           {
             "kind": "menu",
-            "name": "KS/JIS Fastener (IFX)"
+            "name": "Plugins",
+            "label": "KS/JIS Fasteners (IFX)"
           },
           {
             "kind": "ribbon",
-            "name": "KS/JIS Fastener (IFX)"
+            "name": "Model",
+            "label": "KS/JIS Fasteners (IFX)",
+            "model_group": false
           }
         ]
       },
@@ -1493,7 +1451,8 @@
               "title": "Override Grip Thickness t (mm, 0 = keep existing)",
               "minimum": 0,
               "maximum": 200,
-              "default": 0
+              "default": 0,
+              "unit": "mm"
             },
             "length_mode": {
               "type": "string",
@@ -1682,11 +1641,14 @@
         "slots": [
           {
             "kind": "menu",
-            "name": "Edit KS/JIS Fastener (IFX Edit)"
+            "name": "Plugins",
+            "label": "Edit Fasteners (IFX)"
           },
           {
             "kind": "ribbon",
-            "name": "Edit KS/JIS Fastener (IFX Edit)"
+            "name": "Model",
+            "label": "Edit Fasteners (IFX)",
+            "model_group": false
           }
         ]
       },
@@ -1713,8 +1675,10 @@
               "default": "Select a preset slot (1-5) to manage"
             },
             "slot": {
-              "$ref": "#/$defs/user_slots_only",
-              "title": "Preset Slot (Global Per-User Storage)"
+              "type": "string",
+              "title": "Preset Slot (Saved Globally on PC)",
+              "x-solidcraft-choices": "hook",
+              "default": "user_1"
             },
             "action": {
               "type": "string",
@@ -2121,11 +2085,14 @@
         "slots": [
           {
             "kind": "menu",
-            "name": "KS/JIS Preset Manager (IFX Presets)"
+            "name": "Plugins",
+            "label": "Fastener Presets (IFX)"
           },
           {
             "kind": "ribbon",
-            "name": "KS/JIS Preset Manager (IFX Presets)"
+            "name": "Model",
+            "label": "Fastener Presets (IFX)",
+            "model_group": false
           }
         ]
       },
@@ -2234,7 +2201,18 @@
         }
       ],
       "workspaces": []
-    }
+    },
+    "ribbon_groups": [
+      {
+        "label": "KS/JIS Fasteners (IFX)",
+        "icon": "icons/ifx.svg",
+        "entries": [
+          "make-fastener",
+          "edit-fastener",
+          "manage-presets"
+        ]
+      }
+    ]
   },
   "updates": {
     "github": "nihaou/ks-jis-ifx"

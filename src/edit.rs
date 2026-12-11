@@ -42,17 +42,66 @@ fn occ_key_from_ref(occ_ref: &Value, occ_path: Option<&[u64]>) -> Option<String>
         .map(|n| n.to_string())
 }
 
-/// SolidCraft 규격: component.metadata.set의 최상위 키는 역방향 DNS 키 1개이며 값은 반드시 JSON 객체여야 합니다.
+/// SolidCraft v0.61.0 도면 Parts List(`assembly.bom`) 및 표제란용 표준 품번·품명·속성 생성
+fn fastener_bom_metadata(rec: &FastenerRecord) -> (String, String, &'static str, &'static str, &'static str) {
+    let (std_code, std_full, head_name) = match rec.head_type.as_str() {
+        "socket" => ("JIS-B1176", "KS B 1003 / JIS B 1176", tr!("육각구멍붙이 볼트", "Socket Head Cap Screw")),
+        "hex" => ("JIS-B1180", "KS B 1002 / JIS B 1180", tr!("육각 볼트", "Hex Head Bolt")),
+        "flange" => ("JIS-B1189", "KS B 1044 / JIS B 1189", tr!("육각 플랜지 볼트", "Hex Flange Bolt")),
+        "button" => ("JIS-B1174", "ISO 7380 / JIS B 1174", tr!("육각구멍붙이 버튼 볼트", "Button Head Cap Screw")),
+        "low" => ("DIN-7984", "DIN 7984", tr!("저두 육각구멍붙이 볼트", "Low Head Socket Screw")),
+        "ultralow" => ("ULOW-SHCS", "JIS / Ultra-Low SHCS", tr!("극저두 육각구멍붙이 볼트", "Ultra-Low Head Socket Screw")),
+        "pan" => ("JIS-B1111", "KS B 1021 / JIS B 1111", tr!("냄비머리 작은나사", "Pan Head Machine Screw")),
+        "truss" => ("JIS-B1111T", "KS B 1021 / JIS B 1111", tr!("트러스머리 작은나사", "Truss Head Machine Screw")),
+        "csk" => ("JIS-B1111C", "KS B 1021 / JIS B 1111", tr!("접시머리 나사", "Countersunk Flat Head Screw")),
+        "set_screw" => ("JIS-B1177", "KS B 1030 / JIS B 1177", tr!("육각구멍붙이 멈춤나사", "Hex Socket Set Screw")),
+        "eyebolt" => ("JIS-B1168", "KS B 1033 / JIS B 1168", tr!("아이볼트", "Lifting Eye Bolt")),
+        _ => ("JIS-BOLT", "KS / JIS", tr!("표준 볼트", "Standard Bolt")),
+    };
+    let (mat_label, fin_label) = match rec.finish.as_str() {
+        "scm435_black" => ("SCM435 (12.9)", tr!("흑색산화피막", "Black Oxide")),
+        "steel_zinc" => ("SS400 / S45C", tr!("아연도금", "Zinc Plated")),
+        "sus304" => ("SUS304", tr!("스테인리스(A2-70)", "Stainless A2-70")),
+        "brass" => ("C3604", tr!("황동", "Brass")),
+        "titanium" => ("Ti-6Al-4V", tr!("티타늄", "Titanium")),
+        _ => match rec.head_type.as_str() {
+            "socket" | "low" | "ultralow" | "set_screw" => ("SCM435 (12.9)", tr!("흑색산화피막", "Black Oxide")),
+            _ => ("SUS304", tr!("스테인리스(A2-70)", "Stainless A2-70")),
+        },
+    };
+    let len_str = if (rec.bolt_len - rec.bolt_len.round()).abs() < 0.05 {
+        format!("{:.0}", rec.bolt_len.round())
+    } else {
+        format!("{:.1}", rec.bolt_len)
+    };
+    let pn = format!("{std_code}-{}x{len_str}", rec.size);
+    let desc = tr!(
+        format!("{head_name} {}×{len_str} ({mat_label})", rec.size),
+        format!("{head_name} {}x{len_str} ({mat_label})", rec.size)
+    );
+    (pn, desc, std_full, mat_label, fin_label)
+}
+
+/// SolidCraft 규격: component.metadata.set으로 IFX 상태(`values`)와
+/// 도면 Parts List / 표제란 표준 속성(`part_number`, `description`, `properties`)을 동시에 기록합니다.
 pub(crate) fn save_ifx_metadata(comp_ref: &str, rec: &FastenerRecord) {
     if !is_numeric_comp_id(comp_ref) {
         return;
     }
     if let Ok(state_obj) = serde_json::to_value(rec) {
+        let (pn, desc, std_full, mat_label, fin_label) = fastener_bom_metadata(rec);
         let payload = json!({
             "component": comp_ref_json(comp_ref),
+            "part_number": pn,
+            "description": desc,
+            "properties": {
+                "standard": std_full,
+                "material": mat_label,
+                "finish": fin_label
+            },
             "values": {
                 IFX_META_NS: {
-                    "version": "0.14.15",
+                    "version": "0.2.0",
                     "state": state_obj
                 }
             }

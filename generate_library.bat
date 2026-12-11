@@ -1,7 +1,7 @@
 @echo off
 setlocal
 echo ==============================================================
-echo  SolidCraft KS/JIS IFX Family Table Library Generator (v0.1.0)
+echo  SolidCraft KS/JIS IFX Family Table Library Generator (v0.2.0)
 echo ==============================================================
 echo.
 echo [Step 1] Select library size to generate into .\ifx-lib\ :
@@ -52,7 +52,7 @@ if errorlevel 1 (
 echo.
 echo ==============================================================
 echo  DONE! Generated high-detail family table library in: %CD%\ifx-lib
-echo  In SolidCraft Preferences ^> Plugins ^> Install v0.1.0 ZIP:
+echo  In SolidCraft Preferences ^> Plugins ^> Install v0.2.0 ZIP:
 echo   1) Allow [file] command group
 echo   2) Browse folder for [ifx-lib] -> select %CD%\ifx-lib
 echo ==============================================================

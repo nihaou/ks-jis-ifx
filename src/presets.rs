@@ -387,14 +387,61 @@ pub(crate) fn apply_preset_default_patches(
     }
 }
 
-/// `make-fastener` 다이얼로그 훅에서 `preset` 선택에 따른 힌트 및 커스텀 슬롯 기본값 패치를 추가합니다.
+/// SolidCraft v0.61.0 `x-solidcraft-choices: "hook"`용 동적 프리셋 드롭다운 목록 생성:
+/// 내장 6종 + `user-storage@0.1`에 저장된 사용자 커스텀 프리셋 5슬롯의 실제 이름과 규격 요약을 실시간 표시합니다.
+pub(crate) fn build_make_preset_choices() -> Value {
+    let mut items: Vec<Value> = vec![
+        json!({ "const": "custom", "title": tr!("사용자 지정 (직접 설정)", "Custom (Manual Setup)") }),
+        json!({ "const": "machinery_shcs", "title": tr!("기계 프레임 관통 — 렌치볼트(SHCS) + 카운터보어 + 너트", "Machinery Frame Through — SHCS + Counterbore + Nut") }),
+        json!({ "const": "machinery_tap", "title": tr!("기계 지그 탭 — 렌치볼트(SHCS) + 블라인드 탭 + 카운터보어", "Machinery Jig Tapped — SHCS + Blind Tap + Counterbore") }),
+        json!({ "const": "plate_flange", "title": tr!("판금·브래킷 관통 — 플랜지 볼트 + 나일론 로크너트", "Plate/Bracket Through — Flange Bolt + Nyloc Nut") }),
+        json!({ "const": "cover_csk", "title": tr!("커버 평면 매립 — 접시머리 나사(CSK +) + 90° 카운터싱크", "Flush Cover — Countersunk (+) + 90 deg Countersink") }),
+        json!({ "const": "light_pan", "title": tr!("전장·경량 커버 — 둥근머리 나사(Pan +) 탭 체결", "Electronics/Light Cover — Pan Head (+) Tapped") }),
+        json!({ "const": "heavy_hex", "title": tr!("중하중 구조물 관통 — 육각 볼트 + 양면 와셔 + 1종 너트", "Heavy Structure Through — Hex Bolt + Washers + Nut") }),
+    ];
+    for s in ["user_1", "user_2", "user_3", "user_4", "user_5"] {
+        let lbl = slot_display_label(s);
+        let title = if let Some(pr) = load_user_preset(s) {
+            format!("★ [{}] {} ({})", lbl, pr.name, format_preset_short_spec(&pr))
+        } else {
+            tr!(
+                format!("☆ [{}] 비어 있음 (사용자 저장)", lbl),
+                format!("☆ [{}] Empty (User Slot)", lbl)
+            )
+        };
+        items.push(json!({ "const": s, "title": title }));
+    }
+    Value::Array(items)
+}
+
+/// SolidCraft v0.61.0 `manage-presets` 슬롯 드롭다운용 동적 목록 생성
+pub(crate) fn build_manage_slot_choices() -> Value {
+    let mut items: Vec<Value> = Vec::with_capacity(5);
+    for s in ["user_1", "user_2", "user_3", "user_4", "user_5"] {
+        let lbl = slot_display_label(s);
+        let title = if let Some(pr) = load_user_preset(s) {
+            format!("★ {} — {} ({})", lbl, pr.name, format_preset_short_spec(&pr))
+        } else {
+            tr!(
+                format!("☆ {} — (비어 있음)", lbl),
+                format!("☆ {} — (Empty)", lbl)
+            )
+        };
+        items.push(json!({ "const": s, "title": title }));
+    }
+    Value::Array(items)
+}
+
+/// `make-fastener` 다이얼로그 훅에서 `preset` 동적 드롭다운 목록, 힌트 및 커스텀 슬롯 기본값 패치를 추가합니다.
 pub(crate) fn append_make_preset_patches(values_json: &str, patches: &mut Map<String, Value>) {
+    let choices = build_make_preset_choices();
     let Ok(p) = serde_json::from_str::<IfxParams>(values_json) else {
+        patches.insert("preset".to_string(), json!({ "choices": choices }));
         return;
     };
 
     if let Some(hint) = builtin_preset_hint(&p.preset) {
-        patches.insert("preset".to_string(), json!({ "hint": hint }));
+        patches.insert("preset".to_string(), json!({ "choices": choices, "hint": hint }));
         return;
     }
 
@@ -404,7 +451,7 @@ pub(crate) fn append_make_preset_patches(values_json: &str, patches: &mut Map<St
                 format!("저장된 프리셋: [{}] ({})", pr.name, format_preset_short_spec(&pr)),
                 format!("Saved preset: [{}] ({})", pr.name, format_preset_short_spec(&pr))
             );
-            patches.insert("preset".to_string(), json!({ "hint": hint }));
+            patches.insert("preset".to_string(), json!({ "choices": choices, "hint": hint }));
             apply_preset_default_patches(
                 patches,
                 &pr,
@@ -427,7 +474,7 @@ pub(crate) fn append_make_preset_patches(values_json: &str, patches: &mut Map<St
                     slot_display_label(&p.preset)
                 )
             );
-            patches.insert("preset".to_string(), json!({ "hint": hint }));
+            patches.insert("preset".to_string(), json!({ "choices": choices, "hint": hint }));
         }
     } else {
         // 사용자 지정(custom)일 때 현재 저장된 커스텀 슬롯 개수를 간결하게 안내
@@ -440,7 +487,9 @@ pub(crate) fn append_make_preset_patches(values_json: &str, patches: &mut Map<St
                 format!("저장된 내 프리셋 {saved_count}/5개 — 드롭다운에서 바로 불러올 수 있습니다."),
                 format!("{saved_count}/5 custom presets saved — pick one above to load.")
             );
-            patches.insert("preset".to_string(), json!({ "hint": hint }));
+            patches.insert("preset".to_string(), json!({ "choices": choices, "hint": hint }));
+        } else {
+            patches.insert("preset".to_string(), json!({ "choices": choices }));
         }
     }
 }
@@ -449,6 +498,7 @@ pub(crate) fn append_make_preset_patches(values_json: &str, patches: &mut Map<St
 /// 저장 모드(`action == "save"`)일 때 기존 저장값을 기본값으로 채워 줍니다.
 pub(crate) fn compute_manage_presets_patches(values_json: &str) -> Map<String, Value> {
     let mut patches = Map::new();
+    let slot_choices = build_manage_slot_choices();
     let mp: ManagePresetsParams = match serde_json::from_str(values_json) {
         Ok(v) => v,
         Err(_) => {
@@ -456,6 +506,7 @@ pub(crate) fn compute_manage_presets_patches(values_json: &str) -> Map<String, V
                 "summary".to_string(),
                 json!({ "value": tr!("관리할 프리셋 슬롯(1~5)을 선택해 주세요", "Select a preset slot (1-5) to manage") }),
             );
+            patches.insert("slot".to_string(), json!({ "choices": slot_choices }));
             return patches;
         }
     };
@@ -513,7 +564,7 @@ pub(crate) fn compute_manage_presets_patches(values_json: &str) -> Map<String, V
     patches.insert("summary".to_string(), json!({ "value": summary_text }));
     patches.insert(
         "slot".to_string(),
-        json!({ "hint": slot_badges.join(" | ") }),
+        json!({ "choices": slot_choices, "hint": slot_badges.join(" | ") }),
     );
 
     if mp.action == "save" {

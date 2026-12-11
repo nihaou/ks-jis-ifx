@@ -609,7 +609,7 @@ pub(crate) fn cut_hole_3d_tool_component(
                 }
             }
         }
-        Err(last_err.unwrap_or_else(|| invalid_input("tools", "solid.combine cut failed")))
+        Err(last_err.unwrap_or_else(|| invalid_input("hole_edges", "solid.combine cut failed")))
     };
 
     // 1) 메인 홀 절삭 (관통홀 / 탭 드릴홀 — hole_d > 0.1일 때만 실행해 중복 절삭 방지)

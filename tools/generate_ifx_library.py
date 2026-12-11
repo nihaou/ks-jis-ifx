@@ -1253,7 +1253,7 @@ def main():
 
     total_rows = sum(len(r) for r in index_entries.values())
     print("==============================================================")
-    print(f" KS/JIS IFX Family Table Generator v0.1.0")
+    print(f" KS/JIS IFX Family Table Generator v0.2.0")
     print(f" Profile: {args.profile} | Only: {args.only} | Threads: {args.threads} | Finish: {args.finish}")
     print(f" Files: {len(jobs)} .sc family tables | Configurations: {total_rows} rows")
     if not args.dry_run:
@@ -1296,7 +1296,7 @@ def main():
         idx_file.write_text(
             json.dumps(
                 {
-                    "generator_version": "0.1.0",
+                    "generator_version": "0.2.0",
                     "profile": args.profile,
                     "threads": args.threads,
                     "finish": args.finish,

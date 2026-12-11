@@ -1,6 +1,6 @@
 @echo off
 setlocal
-set VER=0.1.0
+set VER=0.2.0
 echo ==========================================================
 echo  SolidCraft KS/JIS IFX Plugin Dual Build (v%VER% KO + EN)
 echo ==========================================================

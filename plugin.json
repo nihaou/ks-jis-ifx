@@ -1,8 +1,8 @@
 {
   "id": "ks-jis-ifx",
   "name": "KS·JIS 지능형 체결 (IFX)",
-  "version": "0.1.0",
-  "min_host_version": "0.55.0",
+  "version": "0.2.0",
+  "min_host_version": "0.61.0",
   "description": "Creo IFX 스타일 KS·JIS 체결 플러그인: 내장 표준 부품, .sc 패밀리 테이블(reuse:true), 라이브러리 자동 생성기, 공유 파라메트릭 하이브리드 지원.",
   "capabilities": [
     "commands@0.2",
@@ -221,7 +221,8 @@
       "title": "체결 두께 t (mm, 하판 미선택 시 적용)",
       "minimum": 1,
       "maximum": 200,
-      "default": 20
+      "default": 20,
+      "unit": "mm"
     },
     "length_mode_make": {
       "type": "string",
@@ -247,7 +248,8 @@
       },
       "minimum": 4,
       "maximum": 400,
-      "default": 35
+      "default": 35,
+      "unit": "mm"
     },
     "washer_make": {
       "type": "string",
@@ -488,7 +490,8 @@
       },
       "minimum": 0,
       "maximum": 20,
-      "default": 0
+      "default": 0,
+      "unit": "mm"
     },
     "cb_depth_extra_make": {
       "type": "number",
@@ -515,7 +518,8 @@
       },
       "minimum": 0,
       "maximum": 20,
-      "default": 0
+      "default": 0,
+      "unit": "mm"
     },
     "user_slots_only": {
       "type": "string",
@@ -659,57 +663,8 @@
               "title": "체결 프리셋 (내장 6종 · 내 프리셋 1~5)",
               "description": "실무 프리셋 또는 user-storage에 저장한 내 프리셋(1~5)을 선택하면 볼트·와셔·너트·홀 가공 옵션이 자동으로 채워집니다.",
               "x-solidcraft-section": "2. 프리셋 · 볼트 규격",
-              "oneOf": [
-                {
-                  "const": "custom",
-                  "title": "사용자 지정 (직접 설정)"
-                },
-                {
-                  "const": "machinery_shcs",
-                  "title": "기계·치공구 (렌치 관통 + 카운터보어)"
-                },
-                {
-                  "const": "machinery_tap",
-                  "title": "프레임 탭 체결 (렌치 블라인드 118° + CB)"
-                },
-                {
-                  "const": "plate_flange",
-                  "title": "판금·프로파일 (플랜지 + 나일론 로크너트)"
-                },
-                {
-                  "const": "cover_csk",
-                  "title": "커버·패널 (접시머리 + 블라인드 탭/CSK)"
-                },
-                {
-                  "const": "light_pan",
-                  "title": "전장·브래킷 (둥근머리 + 탭 체결)"
-                },
-                {
-                  "const": "heavy_hex",
-                  "title": "구조물·고하중 (육각 + 양면 와셔)"
-                },
-                {
-                  "const": "user_1",
-                  "title": "★ 내 프리셋 1 (사용자 저장)"
-                },
-                {
-                  "const": "user_2",
-                  "title": "★ 내 프리셋 2 (사용자 저장)"
-                },
-                {
-                  "const": "user_3",
-                  "title": "★ 내 프리셋 3 (사용자 저장)"
-                },
-                {
-                  "const": "user_4",
-                  "title": "★ 내 프리셋 4 (사용자 저장)"
-                },
-                {
-                  "const": "user_5",
-                  "title": "★ 내 프리셋 5 (사용자 저장)"
-                }
-              ],
-              "default": "custom"
+              "default": "custom",
+              "x-solidcraft-choices": "hook"
             },
             "assembly_type": {
               "$ref": "#/$defs/assembly_type_make",
@@ -1242,11 +1197,14 @@
         "slots": [
           {
             "kind": "menu",
-            "name": "KS·JIS 체결 (IFX)"
+            "name": "Plugins",
+            "label": "KS·JIS 체결 (IFX)"
           },
           {
             "kind": "ribbon",
-            "name": "KS·JIS 체결 (IFX)"
+            "name": "Model",
+            "label": "KS·JIS 체결 (IFX)",
+            "model_group": false
           }
         ]
       },
@@ -1493,7 +1451,8 @@
               "title": "체결 두께 t 변경 (mm, 0 = 기존 두께 유지)",
               "minimum": 0,
               "maximum": 200,
-              "default": 0
+              "default": 0,
+              "unit": "mm"
             },
             "length_mode": {
               "type": "string",
@@ -1682,11 +1641,14 @@
         "slots": [
           {
             "kind": "menu",
-            "name": "KS·JIS 체결 수정 (IFX Edit)"
+            "name": "Plugins",
+            "label": "KS·JIS 체결 수정 (IFX)"
           },
           {
             "kind": "ribbon",
-            "name": "KS·JIS 체결 수정 (IFX Edit)"
+            "name": "Model",
+            "label": "KS·JIS 체결 수정 (IFX)",
+            "model_group": false
           }
         ]
       },
@@ -1713,8 +1675,10 @@
               "default": "관리할 프리셋 슬롯(1~5)을 선택해 주세요"
             },
             "slot": {
-              "$ref": "#/$defs/user_slots_only",
-              "title": "프리셋 슬롯 (PC 전역 영구 저장)"
+              "type": "string",
+              "title": "프리셋 슬롯 (PC 전역 영구 저장)",
+              "x-solidcraft-choices": "hook",
+              "default": "user_1"
             },
             "action": {
               "type": "string",
@@ -2121,11 +2085,14 @@
         "slots": [
           {
             "kind": "menu",
-            "name": "KS·JIS 프리셋 관리 (IFX Presets)"
+            "name": "Plugins",
+            "label": "KS·JIS 프리셋 관리 (IFX)"
           },
           {
             "kind": "ribbon",
-            "name": "KS·JIS 프리셋 관리 (IFX Presets)"
+            "name": "Model",
+            "label": "KS·JIS 프리셋 관리 (IFX)",
+            "model_group": false
           }
         ]
       },
@@ -2234,7 +2201,18 @@
         }
       ],
       "workspaces": []
-    }
+    },
+    "ribbon_groups": [
+      {
+        "label": "KS·JIS 체결 (IFX)",
+        "icon": "icons/ifx.svg",
+        "entries": [
+          "make-fastener",
+          "edit-fastener",
+          "manage-presets"
+        ]
+      }
+    ]
   },
   "updates": {
     "github": "nihaou/ks-jis-ifx"
