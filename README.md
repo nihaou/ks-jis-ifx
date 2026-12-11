@@ -67,3 +67,9 @@ Creo IFX 스타일의 **SolidCraft용 KS·JIS 표준 체결(볼트·와셔·너�
   solidcraft-cli plugin check ks-jis-ifx-0.1.0.zip --json
   solidcraft-cli plugin test . --json --require-cases
   ```
+
+---
+
+## 라이선스
+
+[MIT License](LICENSE)
