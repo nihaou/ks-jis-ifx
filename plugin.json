@@ -1,15 +1,17 @@
 {
   "id": "ks-jis-ifx",
   "name": "KS·JIS 지능형 체결 (IFX)",
-  "version": "0.2.0",
-  "min_host_version": "0.61.0",
-  "description": "Creo IFX 스타일 KS·JIS 체결 플러그인: 내장 표준 부품, .sc 패밀리 테이블(reuse:true), 라이브러리 자동 생성기, 공유 파라메트릭 하이브리드 지원.",
+  "version": "0.5.0",
+  "min_host_version": "0.71.0",
+  "description": "SolidCraft v0.71+ KS·JIS 지능형 체결(IFX): 13종 체결·자동 조인트·다판 스택·PCD/격자 패턴·토크/DFM 검증·판금 PEM·실시간 BOM.",
   "capabilities": [
     "commands@0.2",
     "dialog@0.1",
     "user-storage@0.1",
     "design@0.1",
-    "ui@0.1"
+    "ui@0.1",
+    "storage@0.1",
+    "forms@0.1"
   ],
   "$defs": {
     "pick_geom": {
@@ -19,6 +21,7 @@
         "accept": [
           "sketch_curve",
           "sketch_point",
+          "vertex",
           "edge",
           "face"
         ]
@@ -53,7 +56,7 @@
     },
     "head_type_make": {
       "type": "string",
-      "title": "볼트 / 나사 종류 (KS·JIS·ISO 11종)",
+      "title": "볼트 / 나사 / 핀 종류 (KS·JIS·ISO 13종)",
       "oneOf": [
         {
           "const": "hex",
@@ -109,6 +112,16 @@
           "const": "eyebolt",
           "title": "아이볼트 (KS B 1033 / JIS B 1168 · 표준 길이 고정)",
           "x-solidcraft-icon": "icons/eyebolt.svg"
+        },
+        {
+          "const": "dowel_pin",
+          "title": "평행핀 / 다웰핀 (JIS B 1354, H7 리머홀)",
+          "x-solidcraft-icon": "icons/dowel.svg"
+        },
+        {
+          "const": "stud",
+          "title": "스터드 볼트 / 양단나사 (JIS B 1173)",
+          "x-solidcraft-icon": "icons/stud.svg"
         }
       ],
       "default": "socket"
@@ -269,6 +282,14 @@
         {
           "const": "plain_spring",
           "title": "평와셔 + 스프링와셔"
+        },
+        {
+          "const": "large_plain",
+          "title": "큰평와셔 (JIS B 1256 / 장공용)"
+        },
+        {
+          "const": "large_plain_spring",
+          "title": "큰평와셔 + 스프링와셔"
         }
       ]
     },
@@ -294,6 +315,14 @@
         {
           "const": "plain_spring",
           "title": "평와셔 + 스프링와셔"
+        },
+        {
+          "const": "large_plain",
+          "title": "큰평와셔 (JIS B 1256 / 장공용)"
+        },
+        {
+          "const": "large_plain_spring",
+          "title": "큰평와셔 + 스프링와셔"
         }
       ],
       "default": "keep"
@@ -319,7 +348,8 @@
               "pan",
               "truss",
               "csk",
-              "eyebolt"
+              "eyebolt",
+              "stud"
             ]
           }
         ]
@@ -336,6 +366,18 @@
         {
           "const": "nyloc",
           "title": "나일론 로크너트 (DIN 985 풀림방지)"
+        },
+        {
+          "const": "flange_nut",
+          "title": "육각 플랜지 너트 (JIS B 1190)"
+        },
+        {
+          "const": "cap_nut",
+          "title": "캡 너트 / 돔너트 (JIS B 1183)"
+        },
+        {
+          "const": "double_nut",
+          "title": "더블 로크너트 (1종+3종 풀림방지)"
         },
         {
           "const": "none",
@@ -588,6 +630,153 @@
         }
       ],
       "default": "hybrid_builtin_first"
+    },
+    "pitch_series_make": {
+      "type": "string",
+      "title": "나사 피치 계열 (보통 / 가는나사)",
+      "oneOf": [
+        {
+          "const": "coarse",
+          "title": "보통나사 (KS/JIS B 0205 표준)"
+        },
+        {
+          "const": "fine",
+          "title": "가는나사 / 세목 (KS/JIS B 0207, 예: M8×1.0)"
+        }
+      ],
+      "default": "coarse"
+    },
+    "pitch_series_edit": {
+      "type": "string",
+      "title": "나사 피치 계열 (보통 / 가는나사)",
+      "oneOf": [
+        {
+          "const": "keep",
+          "title": "유지 (변경 안 함)"
+        },
+        {
+          "const": "coarse",
+          "title": "보통나사 (KS/JIS B 0205 표준)"
+        },
+        {
+          "const": "fine",
+          "title": "가는나사 / 세목 (KS/JIS B 0207, 예: M8×1.0)"
+        }
+      ],
+      "default": "keep"
+    },
+    "property_class_make": {
+      "type": "string",
+      "title": "강도 등급 (권장 토크·축력·와셔 경도)",
+      "oneOf": [
+        {
+          "const": "auto",
+          "title": "자동 (재질·볼트 종류 기준)"
+        },
+        {
+          "const": "4.8",
+          "title": "4.8 (Rp0.2 340 MPa)"
+        },
+        {
+          "const": "8.8",
+          "title": "8.8 (Rp0.2 640 MPa)"
+        },
+        {
+          "const": "10.9",
+          "title": "10.9 (Rp0.2 940 MPa)"
+        },
+        {
+          "const": "12.9",
+          "title": "12.9 (SCM435, Rp0.2 1100 MPa)"
+        },
+        {
+          "const": "a2-70",
+          "title": "A2-70 (SUS304, 450 MPa)"
+        },
+        {
+          "const": "a4-80",
+          "title": "A4-80 (SUS316, 600 MPa)"
+        },
+        {
+          "const": "brass",
+          "title": "황동 C3604"
+        },
+        {
+          "const": "titanium",
+          "title": "티타늄 Grade 5"
+        }
+      ],
+      "default": "auto"
+    },
+    "property_class_edit": {
+      "type": "string",
+      "title": "강도 등급 (권장 토크·축력·와셔 경도)",
+      "oneOf": [
+        {
+          "const": "keep",
+          "title": "유지 (변경 안 함)"
+        },
+        {
+          "const": "auto",
+          "title": "자동 (재질·볼트 종류 기준)"
+        },
+        {
+          "const": "4.8",
+          "title": "4.8 (Rp0.2 340 MPa)"
+        },
+        {
+          "const": "8.8",
+          "title": "8.8 (Rp0.2 640 MPa)"
+        },
+        {
+          "const": "10.9",
+          "title": "10.9 (Rp0.2 940 MPa)"
+        },
+        {
+          "const": "12.9",
+          "title": "12.9 (SCM435, Rp0.2 1100 MPa)"
+        },
+        {
+          "const": "a2-70",
+          "title": "A2-70 (SUS304, 450 MPa)"
+        },
+        {
+          "const": "a4-80",
+          "title": "A4-80 (SUS316, 600 MPa)"
+        },
+        {
+          "const": "brass",
+          "title": "황동 C3604"
+        },
+        {
+          "const": "titanium",
+          "title": "티타늄 Grade 5"
+        }
+      ],
+      "default": "keep"
+    },
+    "base_material": {
+      "type": "string",
+      "title": "모재 재질 (최소 유효 나사물림 기준)",
+      "oneOf": [
+        {
+          "const": "steel",
+          "title": "강재 / 스틸 (최소 1.0D)"
+        },
+        {
+          "const": "cast_iron",
+          "title": "주철 (최소 1.25D)"
+        },
+        {
+          "const": "aluminum",
+          "title": "알루미늄 (최소 1.6D)"
+        },
+        {
+          "const": "plastic",
+          "title": "수지 / 플라스틱 (최소 2.0D)"
+        }
+      ],
+      "default": "steel"
     }
   },
   "runtime": {
@@ -606,19 +795,19 @@
               "title": "실시간 추천 결과",
               "description": "선택한 원 스케치/홀 모서리 지름과 상·하판 두께를 바탕으로 자동 추천된 볼트 규격과 길이가 실시간 표시됩니다.",
               "type": "string",
-              "maxLength": 200,
+              "maxLength": 260,
               "x-solidcraft-enabled-when": {
                 "not": {
                   "all": []
                 }
               },
-              "default": "원·스케치 점, 면 중심, 원형 홀 또는 모서리를 선택해 주세요",
+              "default": "원·스케치 점, 3D 꼭짓점, 면 중심, 원형 홀 또는 모서리를 선택해 주세요",
               "x-solidcraft-section": "1. 위치 선택"
             },
             "hole_edges": {
               "$ref": "#/$defs/pick_geom",
-              "title": "1. 원·스케치 점 / 면 중심 (Face Center) / 원형·직선 모서리 선택",
-              "description": "스케치 원·점, 평면(면 중심 자동 스냅 및 미리보기 좌표 표시), 원통 홀 내벽(개구부 자동 판정), 원형 홀 모서리, 바디/스케치 직선 모서리선(클릭한 쪽 끝점에서 모서리선 축방향으로 볼트 정렬)을 선택합니다."
+              "title": "1. 원·스케치 점 / 3D 꼭짓점 / 면 중심 / 원형·직선 모서리 선택",
+              "description": "스케치 원·점, 3D 바디 꼭짓점(상향·최대 면적 인접 평면 자동 판별), 평면(면 중심/클릭점), 원통 홀 내벽, 원형·직선 모서리를 선택합니다."
             },
             "top_face": {
               "$ref": "#/$defs/pick_face",
@@ -634,7 +823,7 @@
             },
             "flip_hole_edges": {
               "$ref": "#/$defs/pick_geom",
-              "title": "4. 개별 방향 전환할 홀/점/면 선택 (선택 사항 — 반대로 나온 항목만 클릭)",
+              "title": "4. 개별 방향 전환할 홀/꼭짓점/면 선택 (선택 사항 — 반대로 나온 항목만 클릭)",
               "description": "1번 칸에서 선택한 홀·스케치 점·면·모서리 중 방향이 반대로 나온 항목만 다시 클릭하면 중복 생성 없이 해당 항목만 180° 뒤집힙니다."
             },
             "flip_direction": {
@@ -657,6 +846,111 @@
                 }
               ],
               "default": "center"
+            },
+            "auto_fill_same_holes": {
+              "type": "boolean",
+              "title": "동일 규격 홀 원클릭 자동 채우기 (inspect.holes)",
+              "default": false
+            },
+            "pattern_mode": {
+              "type": "string",
+              "title": "무스케치 패턴 전개 (PCD 원형 / 직사각 격자)",
+              "oneOf": [
+                {
+                  "const": "none",
+                  "title": "단일 / 선택한 위치 그대로"
+                },
+                {
+                  "const": "pcd",
+                  "title": "원형 볼트 배열 (PCD)"
+                },
+                {
+                  "const": "grid",
+                  "title": "직사각 X×Y 격자 배열"
+                }
+              ],
+              "default": "none"
+            },
+            "pattern_count": {
+              "type": "integer",
+              "title": "PCD 볼트 개수",
+              "x-solidcraft-visible-when": {
+                "field": "pattern_mode",
+                "eq": "pcd"
+              },
+              "minimum": 2,
+              "maximum": 64,
+              "default": 4
+            },
+            "pattern_pcd_mm": {
+              "type": "number",
+              "title": "피치원 지름 (PCD, mm)",
+              "x-solidcraft-visible-when": {
+                "field": "pattern_mode",
+                "eq": "pcd"
+              },
+              "minimum": 4,
+              "maximum": 2000,
+              "default": 60,
+              "unit": "mm"
+            },
+            "pattern_start_angle_deg": {
+              "type": "number",
+              "title": "PCD 시작 각도 (°)",
+              "x-solidcraft-visible-when": {
+                "field": "pattern_mode",
+                "eq": "pcd"
+              },
+              "minimum": -360,
+              "maximum": 360,
+              "default": 0,
+              "unit": "deg"
+            },
+            "pattern_cols": {
+              "type": "integer",
+              "title": "격자 열 수 (X)",
+              "x-solidcraft-visible-when": {
+                "field": "pattern_mode",
+                "eq": "grid"
+              },
+              "minimum": 1,
+              "maximum": 16,
+              "default": 2
+            },
+            "pattern_rows": {
+              "type": "integer",
+              "title": "격자 행 수 (Y)",
+              "x-solidcraft-visible-when": {
+                "field": "pattern_mode",
+                "eq": "grid"
+              },
+              "minimum": 1,
+              "maximum": 16,
+              "default": 2
+            },
+            "pattern_pitch_x_mm": {
+              "type": "number",
+              "title": "격자 X 간격 (mm)",
+              "x-solidcraft-visible-when": {
+                "field": "pattern_mode",
+                "eq": "grid"
+              },
+              "minimum": 2,
+              "maximum": 1000,
+              "default": 30,
+              "unit": "mm"
+            },
+            "pattern_pitch_y_mm": {
+              "type": "number",
+              "title": "격자 Y 간격 (mm)",
+              "x-solidcraft-visible-when": {
+                "field": "pattern_mode",
+                "eq": "grid"
+              },
+              "minimum": 2,
+              "maximum": 1000,
+              "default": 30,
+              "unit": "mm"
             },
             "preset": {
               "type": "string",
@@ -798,10 +1092,49 @@
               "$ref": "#/$defs/thread_mode_make",
               "x-solidcraft-section": "3. 나사산 · 와셔 · 너트"
             },
+            "pitch_series": {
+              "$ref": "#/$defs/pitch_series_make"
+            },
+            "thread_hand": {
+              "type": "string",
+              "title": "나사 방향 (오른나사 / 왼나사)",
+              "oneOf": [
+                {
+                  "const": "right",
+                  "title": "오른나사 (표준)"
+                },
+                {
+                  "const": "left",
+                  "title": "왼나사 (LH)"
+                }
+              ],
+              "default": "right"
+            },
+            "thread_class": {
+              "type": "string",
+              "title": "나사 공차 등급 (ISO 965)",
+              "oneOf": [
+                {
+                  "const": "6H",
+                  "title": "6H (Standard Internal)"
+                },
+                {
+                  "const": "6G",
+                  "title": "6G (Coated / Clearance)"
+                }
+              ],
+              "default": "6H"
+            },
+            "property_class": {
+              "$ref": "#/$defs/property_class_make"
+            },
+            "base_material": {
+              "$ref": "#/$defs/base_material"
+            },
             "finish": {
               "type": "string",
               "title": "재질 / 표면 처리 (PBR)",
-              "description": "체결 부품에 물리 재질(밀도/질량)과 PBR 표면 외관을 일괄 부여합니다.",
+              "description": "SI 공학 물성(physical_card) 재질과 PBR 표면 외관을 일괄 부여합니다.",
               "oneOf": [
                 {
                   "const": "auto",
@@ -842,7 +1175,8 @@
                   "low",
                   "ultralow",
                   "pan",
-                  "truss"
+                  "truss",
+                  "stud"
                 ]
               },
               "default": "none",
@@ -898,7 +1232,8 @@
                       "pan",
                       "truss",
                       "csk",
-                      "eyebolt"
+                      "eyebolt",
+                      "stud"
                     ]
                   }
                 ]
@@ -927,6 +1262,11 @@
                   "value": "plain_spring"
                 }
               ]
+            },
+            "auto_slot_large_washer": {
+              "type": "boolean",
+              "title": "장공(Slot) 감지 시 JIS B 1256 큰평와셔 자동 승격",
+              "default": true
             },
             "nut_type": {
               "$ref": "#/$defs/nut_type_make",
@@ -1062,6 +1402,23 @@
                 }
               ]
             },
+            "cut_far_counterbore": {
+              "type": "boolean",
+              "title": "반대면 카운터보어 가공 (너트 매립 자리파기)",
+              "x-solidcraft-visible-when": {
+                "all": [
+                  {
+                    "field": "assembly_type",
+                    "eq": "through"
+                  },
+                  {
+                    "field": "cut_holes",
+                    "eq": true
+                  }
+                ]
+              },
+              "default": false
+            },
             "cb_dia_extra": {
               "$ref": "#/$defs/cb_dia_extra_make"
             },
@@ -1111,6 +1468,29 @@
             },
             "share_instances": {
               "$ref": "#/$defs/share_instances_make"
+            },
+            "joint_mode": {
+              "type": "string",
+              "title": "어셈블리 조인트 자동 구속 (joint.as_built)",
+              "x-solidcraft-visible-when": {
+                "field": "use_component",
+                "eq": true
+              },
+              "oneOf": [
+                {
+                  "const": "auto",
+                  "title": "자동 강체 조인트 + 세트 리지드 그룹 (권장)"
+                },
+                {
+                  "const": "rigid",
+                  "title": "강체 조인트 강제 적용"
+                },
+                {
+                  "const": "none",
+                  "title": "조인트 생략 (좌표 배치만)"
+                }
+              ],
+              "default": "auto"
             },
             "merge_set_body": {
               "$ref": "#/$defs/merge_set_body_make"
@@ -1191,7 +1571,8 @@
             "assembly_type",
             "head_type",
             "size"
-          ]
+          ],
+          "x-solidcraft-submit-label": "체결 생성"
         },
         "dialog_hook": true,
         "slots": [
@@ -1239,7 +1620,8 @@
                 "accept": [
                   "body",
                   "face",
-                  "edge"
+                  "edge",
+                  "vertex"
                 ]
               }
             },
@@ -1345,6 +1727,16 @@
                   "const": "eyebolt",
                   "title": "아이볼트 (KS B 1033 / JIS B 1168 · 표준 길이 고정)",
                   "x-solidcraft-icon": "icons/eyebolt.svg"
+                },
+                {
+                  "const": "dowel_pin",
+                  "title": "평행핀 / 다웰핀 (JIS B 1354)",
+                  "x-solidcraft-icon": "icons/dowel.svg"
+                },
+                {
+                  "const": "stud",
+                  "title": "스터드 볼트 (JIS B 1173)",
+                  "x-solidcraft-icon": "icons/stud.svg"
                 }
               ],
               "default": "keep"
@@ -1506,6 +1898,18 @@
                   "title": "나일론 로크너트 (DIN 985 풀림방지)"
                 },
                 {
+                  "const": "flange_nut",
+                  "title": "육각 플랜지 너트 (JIS B 1190)"
+                },
+                {
+                  "const": "cap_nut",
+                  "title": "캡 너트 (JIS B 1183)"
+                },
+                {
+                  "const": "double_nut",
+                  "title": "더블 로크너트 (1종+3종)"
+                },
+                {
                   "const": "none",
                   "title": "너트 없음"
                 }
@@ -1543,10 +1947,16 @@
               ],
               "default": "keep"
             },
+            "pitch_series": {
+              "$ref": "#/$defs/pitch_series_edit"
+            },
+            "property_class": {
+              "$ref": "#/$defs/property_class_edit"
+            },
             "finish": {
               "type": "string",
               "title": "재질 / 표면 처리 (PBR)",
-              "description": "체결 부품에 물리 재질(밀도/질량)과 PBR 표면 외관을 일괄 부여합니다.",
+              "description": "SI 공학 물성(physical_card) 재질과 PBR 표면 외관을 일괄 부여합니다.",
               "oneOf": [
                 {
                   "const": "keep",
@@ -1635,7 +2045,8 @@
           },
           "required": [
             "selection"
-          ]
+          ],
+          "x-solidcraft-submit-label": "체결 수정 적용"
         },
         "dialog_hook": true,
         "slots": [
@@ -1648,6 +2059,362 @@
             "kind": "ribbon",
             "name": "Model",
             "label": "KS·JIS 체결 수정 (IFX)",
+            "model_group": false
+          }
+        ]
+      },
+      {
+        "name": "delete-fastener",
+        "effect": "edit",
+        "input_schema": {
+          "type": "object",
+          "title": "KS·JIS 체결 삭제 (IFX)",
+          "x-solidcraft-icon": "icons/delete_ifx.svg",
+          "x-solidcraft-submit-label": "체결 일괄 삭제",
+          "x-solidcraft-field-order": "declared",
+          "properties": {
+            "selection": {
+              "type": "array",
+              "title": "삭제할 IFX 볼트·와셔·너트 선택",
+              "description": "삭제할 체결 세트의 볼트·와셔·너트 중 아무 부품이나 클릭하세요. (전체 삭제 시 생략 가능)",
+              "x-solidcraft-selection": {
+                "version": 1,
+                "accept": [
+                  "body",
+                  "face",
+                  "edge",
+                  "vertex"
+                ]
+              }
+            },
+            "delete_scope": {
+              "type": "string",
+              "title": "삭제 범위",
+              "oneOf": [
+                {
+                  "const": "selected",
+                  "title": "선택한 체결 세트만 삭제"
+                },
+                {
+                  "const": "same_spec",
+                  "title": "동일 규격 전체 일괄 삭제"
+                },
+                {
+                  "const": "all",
+                  "title": "도면 내 IFX 체결 전체 삭제"
+                }
+              ],
+              "default": "selected"
+            },
+            "delete_associated_holes": {
+              "type": "boolean",
+              "title": "연관된 IFX 가공 홀 피처도 함께 삭제",
+              "default": false
+            }
+          }
+        },
+        "slots": [
+          {
+            "kind": "menu",
+            "name": "Plugins",
+            "label": "KS·JIS 체결 삭제 (IFX)"
+          },
+          {
+            "kind": "ribbon",
+            "name": "Model",
+            "label": "KS·JIS 체결 삭제 (IFX)",
+            "model_group": false
+          }
+        ]
+      },
+      {
+        "name": "check-fasteners",
+        "effect": "edit",
+        "input_schema": {
+          "type": "object",
+          "title": "KS·JIS 체결 검증·통일 (IFX)",
+          "x-solidcraft-icon": "icons/check_ifx.svg",
+          "x-solidcraft-submit-label": "DFM 검증 실행",
+          "x-solidcraft-field-order": "declared",
+          "properties": {
+            "base_material": {
+              "$ref": "#/$defs/base_material"
+            },
+            "check_socket_reach": {
+              "type": "boolean",
+              "title": "렌치·소켓 공구 접근 공간 검증 (inspect.socket_reach)",
+              "default": true
+            },
+            "socket_reach_length_mm": {
+              "type": "number",
+              "title": "공구 접근 검증 길이 (mm)",
+              "x-solidcraft-visible-when": {
+                "field": "check_socket_reach",
+                "eq": true
+              },
+              "minimum": 10,
+              "maximum": 300,
+              "default": 40,
+              "unit": "mm"
+            },
+            "max_orphan_count": {
+              "type": "integer",
+              "title": "규격 통일 대상 최대 수량 (소량 규격 통합)",
+              "minimum": 1,
+              "maximum": 20,
+              "default": 2
+            },
+            "max_extension_mm": {
+              "type": "number",
+              "title": "규격 통일 허용 최대 길이 연장 (mm)",
+              "minimum": 1,
+              "maximum": 25,
+              "default": 5,
+              "unit": "mm"
+            },
+            "apply_rationalization": {
+              "type": "boolean",
+              "title": "안전 검증된 규격 통일 후보 자동 일괄 적용",
+              "default": false
+            },
+            "highlight_issues": {
+              "type": "boolean",
+              "title": "간섭·공구 간섭 부품 3D 뷰포트 자동 선택",
+              "default": true
+            }
+          }
+        },
+        "slots": [
+          {
+            "kind": "menu",
+            "name": "Plugins",
+            "label": "KS·JIS 체결 검증·통일 (IFX)"
+          },
+          {
+            "kind": "ribbon",
+            "name": "Model",
+            "label": "KS·JIS 체결 검증·통일 (IFX)",
+            "model_group": false
+          }
+        ]
+      },
+      {
+        "name": "place-sheet-hardware",
+        "effect": "edit",
+        "input_schema": {
+          "type": "object",
+          "title": "KS·JIS 판금 압입 하드웨어 (PEM)",
+          "x-solidcraft-icon": "icons/pem.svg",
+          "x-solidcraft-submit-label": "PEM 하드웨어 배치",
+          "x-solidcraft-field-order": "declared",
+          "properties": {
+            "selection": {
+              "$ref": "#/$defs/pick_geom",
+              "title": "1. 판금 면 / 점 / 홀 / 꼭짓점 선택"
+            },
+            "hardware_kind": {
+              "type": "string",
+              "title": "압입 하드웨어 종류",
+              "oneOf": [
+                {
+                  "const": "nut",
+                  "title": "클린치 너트 (PEM S/CLS)"
+                },
+                {
+                  "const": "flush_nut",
+                  "title": "플러시 너트 (PEM F)"
+                },
+                {
+                  "const": "stud",
+                  "title": "클린치 스터드 (PEM FH)"
+                },
+                {
+                  "const": "standoff",
+                  "title": "클린치 스탠드오프 (PEM SO)"
+                }
+              ],
+              "default": "nut"
+            },
+            "thread": {
+              "type": "string",
+              "title": "나사 규격",
+              "oneOf": [
+                {
+                  "const": "M2",
+                  "title": "M2"
+                },
+                {
+                  "const": "M2.5",
+                  "title": "M2.5"
+                },
+                {
+                  "const": "M3",
+                  "title": "M3"
+                },
+                {
+                  "const": "M4",
+                  "title": "M4"
+                },
+                {
+                  "const": "M5",
+                  "title": "M5"
+                },
+                {
+                  "const": "M6",
+                  "title": "M6"
+                },
+                {
+                  "const": "M8",
+                  "title": "M8"
+                },
+                {
+                  "const": "M10",
+                  "title": "M10"
+                }
+              ],
+              "default": "M4"
+            },
+            "length": {
+              "type": "number",
+              "title": "스터드 / 스탠드오프 길이 (mm)",
+              "x-solidcraft-visible-when": {
+                "field": "hardware_kind",
+                "in": [
+                  "stud",
+                  "standoff"
+                ]
+              },
+              "minimum": 3,
+              "maximum": 60,
+              "default": 12,
+              "unit": "mm"
+            },
+            "flip": {
+              "type": "boolean",
+              "title": "압입 방향 반전",
+              "default": false
+            },
+            "auto_recognize_sheet": {
+              "type": "boolean",
+              "title": "일반 솔리드 판재 자동 판금 변환 (sheet.recognize)",
+              "default": true
+            },
+            "pattern_mode": {
+              "type": "string",
+              "title": "무스케치 패턴 전개 (PCD 원형 / 직사각 격자)",
+              "oneOf": [
+                {
+                  "const": "none",
+                  "title": "단일 / 선택한 위치 그대로"
+                },
+                {
+                  "const": "pcd",
+                  "title": "원형 볼트 배열 (PCD)"
+                },
+                {
+                  "const": "grid",
+                  "title": "직사각 X×Y 격자 배열"
+                }
+              ],
+              "default": "none"
+            },
+            "pattern_count": {
+              "type": "integer",
+              "title": "PCD 볼트 개수",
+              "x-solidcraft-visible-when": {
+                "field": "pattern_mode",
+                "eq": "pcd"
+              },
+              "minimum": 2,
+              "maximum": 64,
+              "default": 4
+            },
+            "pattern_pcd_mm": {
+              "type": "number",
+              "title": "피치원 지름 (PCD, mm)",
+              "x-solidcraft-visible-when": {
+                "field": "pattern_mode",
+                "eq": "pcd"
+              },
+              "minimum": 4,
+              "maximum": 2000,
+              "default": 60,
+              "unit": "mm"
+            },
+            "pattern_start_angle_deg": {
+              "type": "number",
+              "title": "PCD 시작 각도 (°)",
+              "x-solidcraft-visible-when": {
+                "field": "pattern_mode",
+                "eq": "pcd"
+              },
+              "minimum": -360,
+              "maximum": 360,
+              "default": 0,
+              "unit": "deg"
+            },
+            "pattern_cols": {
+              "type": "integer",
+              "title": "격자 열 수 (X)",
+              "x-solidcraft-visible-when": {
+                "field": "pattern_mode",
+                "eq": "grid"
+              },
+              "minimum": 1,
+              "maximum": 16,
+              "default": 2
+            },
+            "pattern_rows": {
+              "type": "integer",
+              "title": "격자 행 수 (Y)",
+              "x-solidcraft-visible-when": {
+                "field": "pattern_mode",
+                "eq": "grid"
+              },
+              "minimum": 1,
+              "maximum": 16,
+              "default": 2
+            },
+            "pattern_pitch_x_mm": {
+              "type": "number",
+              "title": "격자 X 간격 (mm)",
+              "x-solidcraft-visible-when": {
+                "field": "pattern_mode",
+                "eq": "grid"
+              },
+              "minimum": 2,
+              "maximum": 1000,
+              "default": 30,
+              "unit": "mm"
+            },
+            "pattern_pitch_y_mm": {
+              "type": "number",
+              "title": "격자 Y 간격 (mm)",
+              "x-solidcraft-visible-when": {
+                "field": "pattern_mode",
+                "eq": "grid"
+              },
+              "minimum": 2,
+              "maximum": 1000,
+              "default": 30,
+              "unit": "mm"
+            }
+          },
+          "required": [
+            "hardware_kind",
+            "thread"
+          ]
+        },
+        "slots": [
+          {
+            "kind": "menu",
+            "name": "Plugins",
+            "label": "KS·JIS 판금 압입 하드웨어 (PEM)"
+          },
+          {
+            "kind": "ribbon",
+            "name": "Model",
+            "label": "KS·JIS 판금 압입 하드웨어 (PEM)",
             "model_group": false
           }
         ]
@@ -2079,7 +2846,8 @@
           "required": [
             "slot",
             "action"
-          ]
+          ],
+          "x-solidcraft-submit-label": "프리셋 실행"
         },
         "dialog_hook": true,
         "slots": [
@@ -2105,6 +2873,34 @@
           "type": "object",
           "title": "체결 BOM 새로고침",
           "description": "활성 어셈블리의 IFX 체결 부품을 집계해 도킹 BOM 패널을 갱신합니다.",
+          "properties": {}
+        }
+      },
+      {
+        "name": "select-bom-row",
+        "kind": "command",
+        "effect": "edit",
+        "slots": [],
+        "input_schema": {
+          "type": "object",
+          "title": "BOM 행 3D 선택",
+          "properties": {
+            "row": {
+              "type": "string",
+              "title": "행 ID",
+              "default": "ifx-row-0"
+            }
+          }
+        }
+      },
+      {
+        "name": "open-edit-selected",
+        "kind": "command",
+        "effect": "read",
+        "slots": [],
+        "input_schema": {
+          "type": "object",
+          "title": "선택 BOM 규격 수정 열기",
           "properties": {}
         }
       }
@@ -2157,7 +2953,21 @@
       "solid.hole",
       "material.assign",
       "appearance.assign",
-      "component.properties"
+      "component.properties",
+      "material.create",
+      "inspect.holes",
+      "inspect.hole_stacks",
+      "inspect.socket_reach",
+      "inspect.interference",
+      "inspect.fastener_rationalize",
+      "sheet.hardware",
+      "sheet.recognize",
+      "joint.as_built",
+      "joint.rigid_group",
+      "storage.get",
+      "storage.set",
+      "storage.patch",
+      "timeline.delete"
     ],
     "limits": {
       "fuel": 50000000000,
@@ -2181,7 +2991,8 @@
       {
         "entry": "refresh-bom",
         "on": [
-          "design.changed"
+          "design.changed",
+          "design.links_changed"
         ]
       }
     ],
@@ -2209,10 +3020,14 @@
         "entries": [
           "make-fastener",
           "edit-fastener",
+          "delete-fastener",
+          "check-fasteners",
+          "place-sheet-hardware",
           "manage-presets"
         ]
       }
-    ]
+    ],
+    "data_format": 1
   },
   "updates": {
     "github": "nihaou/ks-jis-ifx"

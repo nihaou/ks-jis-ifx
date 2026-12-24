@@ -18,13 +18,23 @@
             "label": "Refresh BOM",
             "icon": null,
             "entry": "refresh-bom"
+          },
+          {
+            "label": "DFM Check",
+            "icon": null,
+            "entry": "check-fasteners"
+          },
+          {
+            "label": "Edit Selected",
+            "icon": null,
+            "entry": "open-edit-selected"
           }
         ]
       }
     },
     {
       "widget": {
-        "text": "Live IFX fastener sets, bolts, washers & nuts BOM"
+        "text": "Live IFX Fastener BOM, Torque & DFM Audit (click a row to highlight in 3D)"
       }
     },
     {
@@ -59,6 +69,13 @@
               "kind": "number",
               "choices": [],
               "on_change": null
+            },
+            {
+              "key": "audit_status",
+              "label": "Last DFM Audit",
+              "kind": "text",
+              "choices": [],
+              "on_change": null
             }
           ]
         }
@@ -91,13 +108,18 @@
               "unit": null
             },
             {
+              "key": "torque",
+              "label": "Torque",
+              "unit": null
+            },
+            {
               "key": "mass_g",
               "label": "Mass (g)",
               "unit": null
             }
           ],
           "select": "single",
-          "on_select": null,
+          "on_select": "select-bom-row",
           "on_edit": null
         }
       }

@@ -15,7 +15,7 @@ use crate::fastener::{
 };
 use crate::geom::{extract_bbox_pair, parse_u64_path, vec_neg};
 use crate::selection::get_body_faces_cached;
-use crate::specs::{FastenerSpec, std_thread_length};
+use crate::specs::{FastenerSpec, PropertyClass, large_washer_dims, std_thread_length};
 use crate::{FastenerRecord, LinkedAuxOcc, run_cmd};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -199,6 +199,15 @@ fn hardware_bom_from_part_key(part_key: &str) -> Option<(String, String, &'stati
         None
     };
     let sz = extract_m(part_key)?;
+    if part_key.contains("washer:large_plain")
+        || part_key.starts_with("PARA_LPW_")
+    {
+        return Some((
+            format!("JIS-B1256-LPW-{sz}"),
+            tr!(format!("대형 평와셔 {sz} (JIS B 1256)"), format!("Large Plain Washer {sz} (JIS B 1256)")),
+            "KS B 1326 / JIS B 1256 (Large)",
+        ));
+    }
     if part_key.contains("washer:plain")
         || part_key.contains("plain_jis_b1256")
         || part_key.starts_with("PARA_PW_")
@@ -217,6 +226,27 @@ fn hardware_bom_from_part_key(part_key: &str) -> Option<(String, String, &'stati
             format!("JIS-B1251-SW-{sz}"),
             tr!(format!("스프링와셔 {sz} (JIS B 1251)"), format!("Spring Lock Washer {sz} (JIS B 1251)")),
             "KS B 1324 / JIS B 1251",
+        ));
+    }
+    if part_key.contains("nut:flange_nut") || part_key.starts_with("PARA_NUT_flange_nut_") {
+        return Some((
+            format!("JIS-B1190-FNUT-{sz}"),
+            tr!(format!("육각 플랜지 너트 {sz} (JIS B 1190)"), format!("Hex Flange Nut {sz} (JIS B 1190)")),
+            "KS B 1012 / JIS B 1190",
+        ));
+    }
+    if part_key.contains("nut:cap_nut") || part_key.starts_with("PARA_NUT_cap_nut_") {
+        return Some((
+            format!("JIS-B1183-CNUT-{sz}"),
+            tr!(format!("캡 너트 {sz} (JIS B 1183)"), format!("Acorn Cap Nut {sz} (JIS B 1183)")),
+            "KS B 1012 / JIS B 1183",
+        ));
+    }
+    if part_key.contains("nut:double_nut") || part_key.starts_with("PARA_NUT_double_nut_") {
+        return Some((
+            format!("JIS-B1181-DNUT-{sz}"),
+            tr!(format!("더블 락너트 {sz} (JIS B 1181)"), format!("Double Lock Nut {sz} (JIS B 1181)")),
+            "KS B 1012 / JIS B 1181",
         ));
     }
     if part_key.contains("nut:nyloc")
@@ -547,7 +577,7 @@ fn calibrate_inserted_part_pose(
         "pan" => spec.pan_k,
         "truss" => spec.truss_k,
         "csk" => spec.csk_k,
-        "set_screw" => 0.0,
+        "set_screw" | "dowel_pin" | "stud" => 0.0,
         _ => spec.shcs_k,
     };
 
@@ -598,7 +628,7 @@ fn calibrate_inserted_part_pose(
                 actual_height: None,
             }
         }
-    } else if head_type == "set_screw" {
+    } else if head_type == "set_screw" || head_type == "dowel_pin" {
         if z_min >= -0.05 && z_max > 0.5 {
             LocalPartPose {
                 flip_local_z: true,
@@ -940,6 +970,10 @@ impl HybridLibraryContext {
                 &[&["4026"], &["4027"], &["4028"], &["4029"], &["913"], &["916"], &["set", "screw"], &["grub"]],
                 &["slotted", "nut", "washer"],
             ),
+            ("bolt:dowel_pin", _) => (
+                &[&["dowel_pin"], &["dowel", "pin"], &["parallel", "pin"]],
+                &["gost", "bolt", "screw", "nut", "washer"],
+            ),
             ("washer:plain", _) => (
                 &[&["7089"], &["7090"], &["125"], &["plain", "washer"], &["flat", "washer"]],
                 &["spring", "lock", "fender", "large", "heavy"],
@@ -963,7 +997,11 @@ impl HybridLibraryContext {
             _ => return None,
         };
 
-        let size_uc = size_name.to_ascii_uppercase();
+        let size_uc = if role_key == "bolt:dowel_pin" {
+            size_name.trim_start_matches(['M', 'm']).to_string()
+        } else {
+            size_name.to_ascii_uppercase()
+        };
         let mut best: Option<(usize, String, Option<f64>)> = None;
 
         for entry in catalog {
@@ -1023,17 +1061,25 @@ impl HybridLibraryContext {
         allow_len_snap: bool,
         thread_mode: &str,
         is_washer_or_nut: bool,
+        prop_class: PropertyClass,
         subasm_occ_id: Option<u64>,
     ) -> Option<HybridPlacedPart> {
         if self.builtin_disabled {
             return None;
         }
-        let size_name = spec.name;
+        let is_dowel = role_key == "bolt:dowel_pin";
+        let size_name: String = if is_dowel {
+            spec.name.trim_start_matches(['M', 'm']).to_string()
+        } else {
+            spec.name.to_string()
+        };
         let (family_id, eff_len_opt) =
-            self.match_builtin_family(role_key, drive_type, size_name, len_opt, allow_len_snap)?;
+            self.match_builtin_family(role_key, drive_type, &size_name, len_opt, allow_len_snap)?;
         let thread_api = normalize_builtin_thread_key(thread_mode);
         let cache_key = if let Some(l) = eff_len_opt {
-            format!("BUILTIN|{family_id}|{size_name}|L{:.1}|{thread_api}", l)
+            format!("BUILTIN|{family_id}|{size_name}|L{:.1}|{thread_api}|{}", l, prop_class.code())
+        } else if role_key.starts_with("washer:") {
+            format!("BUILTIN|{family_id}|{size_name}|{}", prop_class.recommended_washer_hv())
         } else {
             format!("BUILTIN|{family_id}|{size_name}")
         };
@@ -1059,33 +1105,39 @@ impl HybridLibraryContext {
             }
         }
 
-        // 2) 최초 1회 parts.insert 호출 및 로컬 포즈 자동 캘리브레이션!
+        // 2) 최초 1회 parts.insert 호출 (+ SolidCraft v0.71.0 property_class / hardness_class 속성 전달!)
         let mut params = json!({
             "family": family_id,
             "size": size_name
         });
         if let Some(l) = eff_len_opt {
             params["length"] = json!(l);
-            params["thread"] = json!(thread_api);
+            if !is_dowel {
+                params["thread"] = json!(thread_api);
+            }
+        }
+        if !is_washer_or_nut && !is_dowel {
+            if let Some(pc) = prop_class.parts_property_class() {
+                params["property_class"] = json!(pc);
+            }
+        } else if role_key.starts_with("washer:") {
+            params["hardness_class"] = json!(prop_class.recommended_washer_hv());
         }
 
-        let insert_res = match run_cmd("parts.insert", params) {
+        let insert_res = match run_cmd("parts.insert", params.clone()) {
             Ok(res) => Ok(res),
             Err(e) => {
                 let err_s = format!("{e:?}").to_ascii_lowercase();
-                // SolidCraft parts.insert는 80회전 초과 장볼트에서 modeled 나사산을 거부하므로 cosmetic으로 1회 안전 재시도
-                if eff_len_opt.is_some()
-                    && thread_api == "modeled"
-                    && !err_s.contains("permission")
-                    && !err_s.contains("denied")
-                {
+                if !err_s.contains("permission") && !err_s.contains("denied") {
                     let mut retry_params = json!({
                         "family": family_id,
-                        "size": size_name,
-                        "thread": "cosmetic"
+                        "size": size_name
                     });
                     if let Some(l) = eff_len_opt {
                         retry_params["length"] = json!(l);
+                        if !is_dowel {
+                            retry_params["thread"] = json!("cosmetic");
+                        }
                     }
                     run_cmd("parts.insert", retry_params).map_err(|_| e)
                 } else {
@@ -1477,6 +1529,20 @@ impl HybridLibraryContext {
                 &format!("IFX_R{run_id}_PW_{}", spec.name),
             )
             .ok(),
+            "large_plain_washer" => {
+                let (wid, wod, wt) = large_washer_dims(spec);
+                make_washer_body(
+                    crate::geom::Axis::Z,
+                    [0.0, 0.0, 0.0],
+                    0.0,
+                    wt,
+                    wid,
+                    wod,
+                    &format!("LPW_{}", spec.name),
+                    &format!("IFX_R{run_id}_LPW_{}", spec.name),
+                )
+                .ok()
+            }
             "spring_washer" => make_spring_washer_body(
                 crate::geom::Axis::Z,
                 [0.0, 0.0, 0.0],
@@ -1597,6 +1663,7 @@ impl HybridLibraryContext {
         thread_mode: &str,
         is_washer_or_nut: bool,
         allow_family_sc: bool,
+        prop_class: PropertyClass,
         subasm_occ_id: Option<u64>,
     ) -> Option<HybridPlacedPart> {
         match self.mode {
@@ -1610,6 +1677,7 @@ impl HybridLibraryContext {
                     allow_len_snap,
                     thread_mode,
                     is_washer_or_nut,
+                    prop_class,
                     subasm_occ_id,
                 ) {
                     return Some(p);
@@ -1653,6 +1721,7 @@ impl HybridLibraryContext {
                     allow_len_snap,
                     thread_mode,
                     is_washer_or_nut,
+                    prop_class,
                     subasm_occ_id,
                 )
             }
@@ -1665,6 +1734,7 @@ impl HybridLibraryContext {
                 allow_len_snap,
                 thread_mode,
                 is_washer_or_nut,
+                prop_class,
                 subasm_occ_id,
             ),
             PartSourceMode::FamilyOnly => {
@@ -1749,9 +1819,16 @@ impl HybridLibraryContext {
         subasm: Option<&SubAsmRef>,
         prev_active: Option<&Value>,
     ) -> Option<HybridSetOutcome> {
-        if self.mode == PartSourceMode::Parametric {
+        if self.mode == PartSourceMode::Parametric || rec.head_type == "stud" {
             return None;
         }
+        // 세목/왼나사 모델링 요청 시에는 파라메트릭으로 정확한 나사산 규격 적용
+        if (rec.pitch_series.eq_ignore_ascii_case("fine") || rec.thread_hand.eq_ignore_ascii_case("left"))
+            && rec.thread_mode != "none"
+        {
+            return None;
+        }
+        let prop_class = PropertyClass::resolve(&rec.property_class, &rec.finish, &rec.head_type);
         let subasm_occ_id = subasm.and_then(|s| s.occ_id);
         let is_whole_len = (rec.bolt_len - rec.bolt_len.round()).abs() <= 0.05;
         let len_cfg = if is_whole_len {
@@ -1764,7 +1841,6 @@ impl HybridLibraryContext {
         let bolt_disp = format!("IFX_{}_{}x{:.0}", rec.head_type.to_uppercase(), spec.name, rec.bolt_len);
 
         // .sc 패밀리 파일이 지원하지 않는 특수 옵션(비십자 드라이버 홈, 아이볼트 90°, 장볼트 강제 전나사)은 자동 우회
-        // v0.14.15+: .sc 패밀리 볼트에 KS/JIS 규격 나사산(반나사/전나사)이 포함되어 `thread_mode == "auto"` 및 단볼트 `"full"`도 직접 지원합니다.
         let sc_drive_ok = !matches!(rec.head_type.as_str(), "pan" | "truss" | "csk")
             || rec.drive_type == "phillips";
         let sc_set_ok = rec.head_type != "set_screw" || rec.drive_type != "slotted";
@@ -1780,7 +1856,7 @@ impl HybridLibraryContext {
             let _ = activate_subassembly(sa);
         }
 
-        // 1) 볼트/나사 본체 먼저 확보 및 정확한 위치 배치 검증 (원자적 게이트: 볼트 배치 실패 시 와셔·너트만 남기지 않음!)
+        // 1) 볼트/나사/다웰핀 본체 먼저 확보 및 정확한 위치 배치 검증 (원자적 게이트)
         let bolt_part = self.resolve_single_part(
             &bolt_role_key,
             &rec.head_type,
@@ -1794,6 +1870,7 @@ impl HybridLibraryContext {
             &rec.thread_mode,
             false,
             allow_bolt_sc,
+            prop_class,
             subasm_occ_id,
         )?;
 
@@ -1806,21 +1883,24 @@ impl HybridLibraryContext {
         };
 
         let is_set_screw = rec.head_type == "set_screw";
+        let is_dowel_pin = rec.head_type == "dowel_pin";
         let top_w_mode = effective_top_washer_mode(&rec.head_type, &rec.top_washer);
         let bot_w_mode = effective_bottom_washer_mode(&rec.assembly_type, &rec.head_type, &rec.bottom_washer);
+        let (_, _, lpw_t) = large_washer_dims(spec);
+        let top_plain_t = if matches!(top_w_mode, "large_plain" | "large_plain_spring") { lpw_t } else { spec.pw_t };
 
         let s_pw_top = rec.cb_recess;
-        let nom_s_sw_top = if top_w_mode == "plain" || top_w_mode == "plain_spring" {
-            s_pw_top - spec.pw_t
+        let nom_s_sw_top = if matches!(top_w_mode, "plain" | "plain_spring" | "large_plain" | "large_plain_spring") {
+            s_pw_top - top_plain_t
         } else {
             s_pw_top
         };
-        let nom_s_head_seat = if top_w_mode == "spring" || top_w_mode == "plain_spring" {
+        let nom_s_head_seat = if matches!(top_w_mode, "spring" | "plain_spring" | "large_plain_spring") {
             nom_s_sw_top - spec.sw_t
         } else {
             nom_s_sw_top
         };
-        let mut s_bolt_origin = if matches!(rec.head_type.as_str(), "csk" | "set_screw" | "eyebolt") {
+        let mut s_bolt_origin = if matches!(rec.head_type.as_str(), "csk" | "set_screw" | "eyebolt" | "dowel_pin") {
             0.0
         } else {
             nom_s_head_seat
@@ -1868,11 +1948,25 @@ impl HybridLibraryContext {
 
         let mut aux_parts: Vec<HybridPlacedPart> = Vec::new();
 
-        // 2) 상단 와셔 (볼트 머리측 — 내장 DIN/ISO 와셔 실측 두께 반영)
+        // 2) 상단 와셔 (볼트 머리측 — 일반/대형 평와셔 + 스프링와셔 실측 두께 반영)
         let mut s_top_cursor = s_pw_top;
-        if top_w_mode == "plain" || top_w_mode == "plain_spring" {
-            if let Some(p) = self
-                .resolve_single_part(
+        if matches!(top_w_mode, "plain" | "plain_spring" | "large_plain" | "large_plain_spring") {
+            let is_lg = matches!(top_w_mode, "large_plain" | "large_plain_spring");
+            let nom_t = if is_lg { lpw_t } else { spec.pw_t };
+            let part_opt = if is_lg {
+                self.insert_or_copy_parametric_hardware(
+                    &format!("PARA_LPW_{}_{}", spec.name, rec.finish),
+                    &format!("IFX_LPW_{}_R{run_id}", spec.name),
+                    spec,
+                    "large_plain_washer",
+                    rec.include_chamfer,
+                    &rec.finish,
+                    run_id,
+                    subasm,
+                    prev_active,
+                )
+            } else {
+                self.resolve_single_part(
                     "washer:plain",
                     "washer",
                     "",
@@ -1885,6 +1979,7 @@ impl HybridLibraryContext {
                     "none",
                     true,
                     true,
+                    prop_class,
                     subasm_occ_id,
                 )
                 .or_else(|| {
@@ -1900,40 +1995,25 @@ impl HybridLibraryContext {
                         prev_active,
                     )
                 })
-            {
+            };
+            if let Some(p) = part_opt {
                 let (wo, wd) = compute_calibrated_world_pose(pt_at(s_top_cursor), inward_vec, false, p.pose);
                 if move_occurrence_to_pose_ex(&p.occ_ref, p.occ_path.as_deref(), wo, wd, false) {
                     moved_any = true;
-                } else {
-                    log::log(
-                        Level::Warn,
-                        &tr!(
-                            format!("[IFX 보조 부품 이동 경고] 상단 평와셔(occ={}) 이동 실패", p.occ_ref),
-                            format!("[IFX Aux Move Warning] Top plain washer (occ={}) move failed", p.occ_ref)
-                        ),
-                    );
                 }
-                let actual_t = p.pose.actual_height.unwrap_or(spec.pw_t);
+                let actual_t = p.pose.actual_height.unwrap_or(nom_t);
                 s_top_cursor -= actual_t;
                 tally_source(p.source, &mut builtin_count, &mut family_count, &mut reused_count);
                 aux_parts.push(p);
             } else {
-                s_top_cursor -= spec.pw_t;
+                s_top_cursor -= nom_t;
             }
         }
-        if top_w_mode == "spring" || top_w_mode == "plain_spring" {
+        if matches!(top_w_mode, "spring" | "plain_spring" | "large_plain_spring") {
             if let Some(p) = self.resolve_assembled_spring_washer(spec, rec, run_id, subasm, prev_active) {
                 let (wo, wd) = compute_calibrated_world_pose(pt_at(s_top_cursor), inward_vec, false, p.pose);
                 if move_occurrence_to_pose_ex(&p.occ_ref, p.occ_path.as_deref(), wo, wd, false) {
                     moved_any = true;
-                } else {
-                    log::log(
-                        Level::Warn,
-                        &tr!(
-                            format!("[IFX 보조 부품 이동 경고] 상단 스프링와셔(occ={}) 이동 실패", p.occ_ref),
-                            format!("[IFX Aux Move Warning] Top spring washer (occ={}) move failed", p.occ_ref)
-                        ),
-                    );
                 }
                 let actual_t = p.pose.actual_height.unwrap_or(spec.sw_t);
                 s_top_cursor -= actual_t;
@@ -1944,7 +2024,7 @@ impl HybridLibraryContext {
             }
         }
         // 상단 내장 와셔 실측 두께가 JIS 규격과 0.05mm 이상 다르면 볼트 머리 안착 위치를 즉시 재보정
-        if !matches!(rec.head_type.as_str(), "csk" | "set_screw" | "eyebolt")
+        if !matches!(rec.head_type.as_str(), "csk" | "set_screw" | "eyebolt" | "dowel_pin")
             && (s_top_cursor - s_bolt_origin).abs() > 0.05
         {
             s_bolt_origin = s_top_cursor;
@@ -1960,11 +2040,25 @@ impl HybridLibraryContext {
         }
 
         // 3) 하단 와셔 및 너트 (너트측: is_bottom_side = true, 실측 두께 반영)
-        if rec.assembly_type == "through" && !is_set_screw {
+        if rec.assembly_type == "through" && !is_set_screw && !is_dowel_pin {
             let mut s_bot = rec.grip_t;
-            if bot_w_mode == "plain" || bot_w_mode == "plain_spring" {
-                if let Some(p) = self
-                    .resolve_single_part(
+            if matches!(bot_w_mode, "plain" | "plain_spring" | "large_plain" | "large_plain_spring") {
+                let is_lg = matches!(bot_w_mode, "large_plain" | "large_plain_spring");
+                let nom_t = if is_lg { lpw_t } else { spec.pw_t };
+                let part_opt = if is_lg {
+                    self.insert_or_copy_parametric_hardware(
+                        &format!("PARA_LPW_{}_{}", spec.name, rec.finish),
+                        &format!("IFX_LPW_{}_R{run_id}", spec.name),
+                        spec,
+                        "large_plain_washer",
+                        rec.include_chamfer,
+                        &rec.finish,
+                        run_id,
+                        subasm,
+                        prev_active,
+                    )
+                } else {
+                    self.resolve_single_part(
                         "washer:plain",
                         "washer",
                         "",
@@ -1977,6 +2071,7 @@ impl HybridLibraryContext {
                         "none",
                         true,
                         true,
+                        prop_class,
                         subasm_occ_id,
                     )
                     .or_else(|| {
@@ -1992,39 +2087,24 @@ impl HybridLibraryContext {
                             prev_active,
                         )
                     })
-                {
+                };
+                if let Some(p) = part_opt {
                     let (wo, wd) = compute_calibrated_world_pose(pt_at(s_bot), inward_vec, true, p.pose);
                     if move_occurrence_to_pose_ex(&p.occ_ref, p.occ_path.as_deref(), wo, wd, false) {
                         moved_any = true;
-                    } else {
-                        log::log(
-                            Level::Warn,
-                            &tr!(
-                                format!("[IFX 보조 부품 이동 경고] 하단 평와셔(occ={}) 이동 실패", p.occ_ref),
-                                format!("[IFX Aux Move Warning] Bottom plain washer (occ={}) move failed", p.occ_ref)
-                            ),
-                        );
                     }
-                    s_bot += p.pose.actual_height.unwrap_or(spec.pw_t);
+                    s_bot += p.pose.actual_height.unwrap_or(nom_t);
                     tally_source(p.source, &mut builtin_count, &mut family_count, &mut reused_count);
                     aux_parts.push(p);
                 } else {
-                    s_bot += spec.pw_t;
+                    s_bot += nom_t;
                 }
             }
-            if bot_w_mode == "spring" || bot_w_mode == "plain_spring" {
+            if matches!(bot_w_mode, "spring" | "plain_spring" | "large_plain_spring") {
                 if let Some(p) = self.resolve_assembled_spring_washer(spec, rec, run_id, subasm, prev_active) {
                     let (wo, wd) = compute_calibrated_world_pose(pt_at(s_bot), inward_vec, true, p.pose);
                     if move_occurrence_to_pose_ex(&p.occ_ref, p.occ_path.as_deref(), wo, wd, false) {
                         moved_any = true;
-                    } else {
-                        log::log(
-                            Level::Warn,
-                            &tr!(
-                                format!("[IFX 보조 부품 이동 경고] 하단 스프링와셔(occ={}) 이동 실패", p.occ_ref),
-                                format!("[IFX Aux Move Warning] Bottom spring washer (occ={}) move failed", p.occ_ref)
-                            ),
-                        );
                     }
                     s_bot += p.pose.actual_height.unwrap_or(spec.sw_t);
                     tally_source(p.source, &mut builtin_count, &mut family_count, &mut reused_count);
@@ -2035,14 +2115,26 @@ impl HybridLibraryContext {
             }
 
             if rec.nut_type != "none" && nut_height(&rec.nut_type, spec) > 0.1 {
-                let (nut_file, nut_role_key) = match rec.nut_type.as_str() {
-                    "type3" => ("nuts/hex3_jis_b1181.sc", "nut:type3"),
-                    "nyloc" => ("nuts/nyloc_din985.sc", "nut:nyloc"),
-                    _ => ("nuts/hex1_jis_b1181.sc", "nut:type1"),
-                };
                 let nut_disp = format!("IFX_NUT_{}_{}", rec.nut_type.to_uppercase(), spec.name);
-                if let Some(p) = self
-                    .resolve_single_part(
+                let nut_part = if matches!(rec.nut_type.as_str(), "flange_nut" | "cap_nut" | "double_nut") {
+                    self.insert_or_copy_parametric_hardware(
+                        &format!("PARA_NUT_{}_{}_{}", rec.nut_type, spec.name, rec.finish),
+                        &format!("{nut_disp}_R{run_id}"),
+                        spec,
+                        &rec.nut_type,
+                        rec.include_chamfer,
+                        &rec.finish,
+                        run_id,
+                        subasm,
+                        prev_active,
+                    )
+                } else {
+                    let (nut_file, nut_role_key) = match rec.nut_type.as_str() {
+                        "type3" => ("nuts/hex3_jis_b1181.sc", "nut:type3"),
+                        "nyloc" => ("nuts/nyloc_din985.sc", "nut:nyloc"),
+                        _ => ("nuts/hex1_jis_b1181.sc", "nut:type1"),
+                    };
+                    self.resolve_single_part(
                         nut_role_key,
                         "nut",
                         "",
@@ -2055,6 +2147,7 @@ impl HybridLibraryContext {
                         "none",
                         true,
                         true,
+                        prop_class,
                         subasm_occ_id,
                     )
                     .or_else(|| {
@@ -2070,18 +2163,11 @@ impl HybridLibraryContext {
                             prev_active,
                         )
                     })
-                {
+                };
+                if let Some(p) = nut_part {
                     let (wo, wd) = compute_calibrated_world_pose(pt_at(s_bot), inward_vec, true, p.pose);
                     if move_occurrence_to_pose_ex(&p.occ_ref, p.occ_path.as_deref(), wo, wd, false) {
                         moved_any = true;
-                    } else {
-                        log::log(
-                            Level::Warn,
-                            &tr!(
-                                format!("[IFX 보조 부품 이동 경고] 너트(occ={}) 이동 실패", p.occ_ref),
-                                format!("[IFX Aux Move Warning] Nut (occ={}) move failed", p.occ_ref)
-                            ),
-                        );
                     }
                     tally_source(p.source, &mut builtin_count, &mut family_count, &mut reused_count);
                     aux_parts.push(p);

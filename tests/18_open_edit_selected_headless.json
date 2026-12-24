@@ -1,0 +1,9 @@
+{
+  "entry": "open-edit-selected",
+  "description": "Open Edit Fastener form for selected BOM row via forms@0.1 (refuses cleanly with interactive_required in headless CLI)",
+  "design": "fixtures/placed_ifx.sc",
+  "params": {},
+  "expect": {
+    "error": "interactive_required"
+  }
+}

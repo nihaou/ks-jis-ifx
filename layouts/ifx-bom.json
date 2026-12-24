@@ -18,13 +18,23 @@
             "label": "BOM 새로고침",
             "icon": null,
             "entry": "refresh-bom"
+          },
+          {
+            "label": "체결 검증 (DFM)",
+            "icon": null,
+            "entry": "check-fasteners"
+          },
+          {
+            "label": "선택 규격 수정",
+            "icon": null,
+            "entry": "open-edit-selected"
           }
         ]
       }
     },
     {
       "widget": {
-        "text": "활성 어셈블리의 IFX 체결 세트 · 볼트 · 와셔 · 너트 실시간 집계"
+        "text": "활성 어셈블리의 IFX 체결 BOM · 권장 토크 · DFM 검증 상태 (행 클릭 시 3D 선택)"
       }
     },
     {
@@ -59,6 +69,13 @@
               "kind": "number",
               "choices": [],
               "on_change": null
+            },
+            {
+              "key": "audit_status",
+              "label": "최근 DFM 검증",
+              "kind": "text",
+              "choices": [],
+              "on_change": null
             }
           ]
         }
@@ -91,13 +108,18 @@
               "unit": null
             },
             {
+              "key": "torque",
+              "label": "권장 토크",
+              "unit": null
+            },
+            {
               "key": "mass_g",
               "label": "중량 (g)",
               "unit": null
             }
           ],
           "select": "single",
-          "on_select": null,
+          "on_select": "select-bom-row",
           "on_edit": null
         }
       }

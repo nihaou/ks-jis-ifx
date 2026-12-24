@@ -278,6 +278,7 @@ fn sanitize_tag_part(s: &str) -> String {
 pub(crate) fn build_entity_tag(raw_item: &Value, idx: usize) -> String {
     let sel_type = raw_item
         .get("type")
+        .or_else(|| raw_item.get("kind"))
         .and_then(|v| v.as_str())
         .unwrap_or("")
         .to_ascii_lowercase();

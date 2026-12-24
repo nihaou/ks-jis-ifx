@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Double-End Stud Bolt</title>
+  <path d="M24 7L40 7L42 10L42 54L40 57L24 57L22 54L22 10Z" fill="#8e9faf" stroke="#34465b" stroke-width="2.55" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M22 12L42 12L42 23L22 23Z" fill="#236ead" stroke="#34465b" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M22 41L42 41L42 52L22 52Z" fill="#236ead" stroke="#34465b" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M22 16L42 16M22 20L42 20M22 45L42 45M22 49L42 49" fill="none" stroke="#b9ddf8" stroke-width="2.2" stroke-linecap="round"/>
+</svg>

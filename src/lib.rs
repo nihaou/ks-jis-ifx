@@ -1,4 +1,4 @@
-//! SolidCraft KS·JIS 지능형 체결 (IFX v0.2.0, craft:plugin@0.2.0)
+//! SolidCraft KS·JIS 지능형 체결 (IFX v0.3.0, craft:plugin@0.2.0)
 //! - 모듈 분리 구조: geom(3D 수학/파싱) · selection(B-rep/스케치/모서리선 해석) ·
 //!   cutting(네이티브 solid.hole/카운터보어/3D 폴백 가공) · fastener(11종 볼트/와셔/너트/PBR 마감) ·
 //!   edit(IFX Edit) · library(내장 표준품+패밀리 테이블) · presets(user-storage@0.1) ·
@@ -24,6 +24,7 @@ wit_bindgen::generate!({
 });
 
 mod cutting;
+mod dfm;
 mod edit;
 mod fastener;
 mod geom;
@@ -45,11 +46,26 @@ use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};
-use specs::{FastenerSpec, find_fastener, recommend_fastener_by_diameter};
+use specs::{
+    BaseMaterial, FastenerSpec, PropertyClass, calc_fastener_mechanics, find_fastener,
+    recommend_fastener_by_diameter, tap_drill_for_pitch, thread_designation_str,
+};
 use cutting::{calc_counterbore_spec, cut_hole_3d_tool_component, cut_hole_on_inclined_face_native, try_native_solid_hole};
+use dfm::{
+    HoleStackIndex, expand_auto_fill_same_holes, expand_sketchless_pattern, run_check_fasteners,
+    run_delete_fastener, run_place_sheet_hardware,
+};
 use edit::{PendingMetaBatch, collect_existing_ifx_masters_from_comps, compute_edit_summary, compute_make_dialog_fields, run_edit_fastener, upsert_ifx_instance_metadata};
 use presets::{append_make_preset_patches, compute_manage_presets_patches, preset_from_ifx_params, run_manage_presets, save_user_preset, slot_display_label, slot_to_storage_key};
-use fastener::{MasterCompRef, activate_component_by_id, activate_root_or_path, activate_subassembly, apply_flip_uv, build_fastener_solids, capture_positions_once, collect_components_recursive, compute_bolt_len, copy_occurrence_in_active, create_and_activate_component, effective_top_washer_mode, extract_occurrence_id_u64, find_or_create_ifx_subassembly_with_comps, hide_component_history, make_cone_axis, make_cyl_axis, move_bodies_to_pose_3d, move_occurrence_to_pose_ex, washer_stack_thickness};
+use fastener::{
+    MasterCompRef, activate_component_by_id, activate_root_or_path, activate_subassembly,
+    apply_flip_uv, bind_fastener_set_joints, build_fastener_solids, capture_positions_once,
+    collect_components_recursive, compute_bolt_len, copy_occurrence_in_active,
+    create_and_activate_component, effective_top_washer_mode, extract_occurrence_id_u64,
+    find_occurrence_for_body, find_or_create_ifx_subassembly_with_comps, hide_component_history,
+    make_cone_axis, make_cyl_axis, move_bodies_to_pose_3d, move_occurrence_to_pose_ex, nut_height,
+    save_ifx_storage_patch, washer_stack_thickness,
+};
 use library::{HybridLibraryContext, PartSourceMode, build_linked_aux_list};
 use geom::{Axis, BBox, BBoxCache, axis_sign_to_vec, coord_tag, extract_bbox_pair, infer_face_inward_from_bbox, is_ortho_vec, orient_sign_toward_body, orient_vec_toward_body, vec_dot, vec_neg};
 use selection::{BodyEdgeInfo, BodyFaceInfo, CachedSketchData, PlacementKind, ResolvedPlacement, collect_body_names_recursive, collect_placements_with_flips, find_nearest_body_bbox, get_body_faces_cached, infer_inclined_inward_normal_at_point, list_non_ifx_body_names, orient_inward_by_solid_occupancy, orient_inward_from_entry_face, resolve_body_bbox_cached, resolve_face_info};
@@ -262,6 +278,16 @@ pub(crate) struct IfxParams {
     pub(crate) tap_depth_factor: f64,
     #[serde(default = "default_thread_mode")]
     pub(crate) thread_mode: String,
+    #[serde(default = "default_pitch_series")]
+    pub(crate) pitch_series: String,
+    #[serde(default = "default_thread_hand")]
+    pub(crate) thread_hand: String,
+    #[serde(default = "default_thread_class")]
+    pub(crate) thread_class: String,
+    #[serde(default = "default_property_class")]
+    pub(crate) property_class: String,
+    #[serde(default = "default_base_material")]
+    pub(crate) base_material: String,
     #[serde(default = "default_finish")]
     pub(crate) finish: String,
     #[serde(default = "default_true")]
@@ -270,10 +296,16 @@ pub(crate) struct IfxParams {
     pub(crate) use_component: bool,
     #[serde(default = "default_true")]
     pub(crate) share_instances: bool,
+    #[serde(default = "default_joint_mode")]
+    pub(crate) joint_mode: String,
     #[serde(default = "default_part_source")]
     pub(crate) part_source: String,
     #[serde(default)]
     pub(crate) merge_set_body: bool,
+    #[serde(default)]
+    pub(crate) auto_fill_same_holes: bool,
+    #[serde(default = "default_true")]
+    pub(crate) auto_slot_large_washer: bool,
     #[serde(default)]
     pub(crate) cut_holes: bool,
     #[serde(default = "default_tap_depth_mode")]
@@ -283,9 +315,27 @@ pub(crate) struct IfxParams {
     #[serde(default = "default_true")]
     pub(crate) cut_counterbore: bool,
     #[serde(default)]
+    pub(crate) cut_far_counterbore: bool,
+    #[serde(default)]
     pub(crate) cb_dia_extra: f64,
     #[serde(default)]
     pub(crate) cb_depth_extra: f64,
+    #[serde(default = "default_pattern_mode")]
+    pub(crate) pattern_mode: String,
+    #[serde(default = "default_pattern_count")]
+    pub(crate) pattern_count: u32,
+    #[serde(default = "default_pattern_pcd")]
+    pub(crate) pattern_pcd_mm: f64,
+    #[serde(default)]
+    pub(crate) pattern_start_angle_deg: f64,
+    #[serde(default = "default_pattern_cols")]
+    pub(crate) pattern_cols: u32,
+    #[serde(default = "default_pattern_rows")]
+    pub(crate) pattern_rows: u32,
+    #[serde(default = "default_pattern_pitch")]
+    pub(crate) pattern_pitch_x_mm: f64,
+    #[serde(default = "default_pattern_pitch")]
+    pub(crate) pattern_pitch_y_mm: f64,
     #[serde(default = "default_true")]
     pub(crate) group_timeline: bool,
     #[serde(default = "default_none_slot")]
@@ -314,6 +364,12 @@ pub(crate) struct FastenerRecord {
     pub(crate) nut_type: String,
     pub(crate) tap_depth_factor: f64,
     pub(crate) thread_mode: String,
+    #[serde(default = "default_pitch_series")]
+    pub(crate) pitch_series: String,
+    #[serde(default = "default_thread_hand")]
+    pub(crate) thread_hand: String,
+    #[serde(default = "default_property_class")]
+    pub(crate) property_class: String,
     #[serde(default = "default_finish")]
     pub(crate) finish: String,
     pub(crate) include_chamfer: bool,
@@ -417,6 +473,10 @@ pub(crate) struct EditFastenerParams {
     #[serde(default = "default_keep")]
     pub(crate) thread_mode: String,
     #[serde(default = "default_keep")]
+    pub(crate) pitch_series: String,
+    #[serde(default = "default_keep")]
+    pub(crate) property_class: String,
+    #[serde(default = "default_keep")]
     pub(crate) finish: String,
     #[serde(default = "default_keep")]
     pub(crate) flip_direction: String,
@@ -453,6 +513,18 @@ fn default_tap_factor() -> f64 { 1.5 }
 fn default_tap_depth_mode() -> String { "blind".to_string() }
 
 fn default_thread_mode() -> String { "none".to_string() }
+fn default_pitch_series() -> String { "coarse".to_string() }
+fn default_thread_hand() -> String { "right".to_string() }
+fn default_thread_class() -> String { "6H".to_string() }
+fn default_property_class() -> String { "auto".to_string() }
+fn default_base_material() -> String { "steel".to_string() }
+fn default_joint_mode() -> String { "auto".to_string() }
+fn default_pattern_mode() -> String { "none".to_string() }
+fn default_pattern_count() -> u32 { 4 }
+fn default_pattern_pcd() -> f64 { 60.0 }
+fn default_pattern_cols() -> u32 { 2 }
+fn default_pattern_rows() -> u32 { 2 }
+fn default_pattern_pitch() -> f64 { 30.0 }
 
 fn default_finish() -> String { "auto".to_string() }
 
@@ -510,7 +582,7 @@ pub(crate) fn run_new_body_direct(
 pub(crate) fn compute_spec_key(rec: &FastenerRecord) -> String {
     let q = |v: f64| -> i64 { (v * 10.0).round() as i64 };
     format!(
-        "{}|{}|{}|{}|{}|L{}|G{}|CB{}|TW:{}|BW:{}|N:{}|TH:{}|FN:{}|CH:{}|MG:{}",
+        "{}|{}|{}|{}|{}|L{}|G{}|CB{}|TW:{}|BW:{}|N:{}|TH:{}|PS:{}|HD:{}|PC:{}|FN:{}|CH:{}|MG:{}",
         rec.assembly_type,
         rec.head_type,
         rec.drive_type,
@@ -523,6 +595,9 @@ pub(crate) fn compute_spec_key(rec: &FastenerRecord) -> String {
         rec.bottom_washer,
         rec.nut_type,
         rec.thread_mode,
+        rec.pitch_series,
+        rec.thread_hand,
+        rec.property_class,
         rec.finish,
         if rec.include_chamfer { 1 } else { 0 },
         if rec.merge_set_body { 1 } else { 0 }
@@ -556,8 +631,10 @@ pub(crate) fn master_component_name(rec: &FastenerRecord) -> String {
     if rec.top_washer != "none" {
         let tw = match rec.top_washer.as_str() {
             "plain" => "TP",
+            "large_plain" => "TLP",
             "spring" => "TS",
             "plain_spring" => "TPS",
+            "large_plain_spring" => "TLPS",
             _ => "TW",
         };
         parts.push(tw.to_string());
@@ -566,7 +643,9 @@ pub(crate) fn master_component_name(rec: &FastenerRecord) -> String {
         let bw = match rec.bottom_washer.as_str() {
             "none" => "BN",
             "plain" => "BP",
+            "large_plain" => "BLP",
             "spring" => "BS",
+            "large_plain_spring" => "BLPS",
             _ => "BW",
         };
         parts.push(bw.to_string());
@@ -579,6 +658,15 @@ pub(crate) fn master_component_name(rec: &FastenerRecord) -> String {
     }
     if rec.thread_mode != "none" {
         parts.push(if rec.thread_mode == "full" { "THFULL".to_string() } else { "TH".to_string() });
+    }
+    if rec.pitch_series == "fine" {
+        parts.push("FINE".to_string());
+    }
+    if rec.thread_hand == "left" {
+        parts.push("LH".to_string());
+    }
+    if rec.property_class != "auto" {
+        parts.push(format!("PC{}", rec.property_class.replace('.', "_")));
     }
     if rec.merge_set_body {
         parts.push("MERGED".to_string());
@@ -692,10 +780,15 @@ fn run_ifx(params_json: &str) -> Result<String, PluginError> {
         });
     }
 
+    let auto_filled_holes = expand_auto_fill_same_holes(&mut placements, &p);
+    let pattern_expanded = expand_sketchless_pattern(&mut placements, &p);
+    let stack_idx = HoleStackIndex::query();
+    let mut multi_plate_stacks: usize = 0;
+    let mut slots_detected: usize = 0;
+
     let is_set_screw = p.head_type == "set_screw";
     let is_eyebolt = p.head_type == "eyebolt";
-
-    let top_w_mode = effective_top_washer_mode(&p.head_type, &p.top_washer);
+    let is_dowel_pin = p.head_type == "dowel_pin";
 
     struct PlannedFastener {
         n: usize,
@@ -711,6 +804,7 @@ fn run_ifx(params_json: &str) -> Result<String, PluginError> {
         grip_t: f64,
         cb_recess: f64,
         eff_cb_d: f64,
+        far_cb_opt: Option<(f64, f64)>,
         bolt_len: f64,
         body_prefix: String,
         effective_targets: Vec<String>,
@@ -737,7 +831,10 @@ fn run_ifx(params_json: &str) -> Result<String, PluginError> {
             (find_fastener("M8").unwrap(), true)
         };
 
-        let top_w_t = washer_stack_thickness(top_w_mode, spec);
+        let mut eff_top_washer = p.top_washer.clone();
+        let mut eff_bot_washer = p.bottom_washer.clone();
+        let mut top_w_mode_s = effective_top_washer_mode(&p.head_type, &eff_top_washer).to_string();
+        let mut top_w_t = washer_stack_thickness(&top_w_mode_s, spec);
 
         // 1단계) 축(X/Y/Z) 확정
         //   - 원통 서피스면: 원통 자체 축 최우선
@@ -869,6 +966,8 @@ fn run_ifx(params_json: &str) -> Result<String, PluginError> {
             axis_source = tr!("상판 3D 법선", "Top Face 3D Normal");
         } else if pl.detected_vec.is_some() && pl.kind == PlacementKind::SketchPoint {
             axis_source = tr!("스케치 평면 3D 법선", "Sketch Plane 3D Normal");
+        } else if pl.detected_vec.is_some() && pl.kind == PlacementKind::VertexPoint {
+            axis_source = tr!("꼭짓점 인접면 3D 법선", "Vertex Incident Face 3D Normal");
         } else if pl.detected_vec.is_some() && pl.kind == PlacementKind::Counterbore {
             axis_source = tr!("카운터보어 3D 축", "Counterbore 3D Axis");
         } else if pl.detected_vec.is_some() && pl.kind == PlacementKind::CylinderFace {
@@ -1067,8 +1166,9 @@ fn run_ifx(params_json: &str) -> Result<String, PluginError> {
                 pos[1] + shift * inward_vec[1],
                 pos[2] + shift * inward_vec[2],
             ];
-        } else if matches!(pl.kind, PlacementKind::SketchPoint | PlacementKind::VertexPoint) {
-            // 오프셋 스케치 평면 위의 점이 경사면/평면 바깥쪽에 떠 있는 경우 실제 B-rep 진입 표면으로 자동 스냅
+        } else if pl.kind == PlacementKind::SketchPoint {
+            // 오프셋 스케치 평면 위의 점이 경사면/평면 바깥쪽에 떠 있는 경우만 실제 B-rep 진입 표면으로 자동 스냅
+            // (3D 바디 꼭짓점 `VertexPoint`는 선택한 꼭짓점 좌표 그대로 유지)
             if let Some(ref bname) = detected_owner_body {
                 let faces = get_body_faces_cached(bname, &mut face_cache);
                 let mut best_snap: Option<(f64, f64)> = None;
@@ -1111,6 +1211,66 @@ fn run_ifx(params_json: &str) -> Result<String, PluginError> {
 
         // 원·스케치 점만 단독 선택해 target_bodies가 비어 있을 때도 가장 가까운 대상 바디를 자동 탐색해 홀·카운터보어 가공 지원
         let mut effective_targets: Vec<String> = target_bodies.clone();
+        if let Some(ref b) = pl.body_name {
+            if !b.is_empty() && !effective_targets.contains(b) {
+                effective_targets.push(b.clone());
+            }
+        }
+
+        // SolidCraft v0.71.0 `inspect.hole_stacks` 연동: 다판(2/3/4겹) 자동 그립 합산 + 장공(Slot) 큰와셔 자동 승격
+        if let Some(st) = stack_idx.match_placement(pos, inward_vec) {
+            if let Some(st_grip) = st.grip_mm.filter(|g| *g > 0.5) {
+                if st.layer_count >= 2 && !(top_pt.is_some() && bot_pt.is_some()) {
+                    grip_t = st_grip;
+                    axis_source = tr!("다판 홀 스택 자동 합산", "Multi-Plate Hole Stack Auto-Grip");
+                    for lb in &st.layer_bodies {
+                        if !lb.is_empty() && !effective_targets.contains(lb) {
+                            effective_targets.push(lb.clone());
+                        }
+                    }
+                    multi_plate_stacks += 1;
+                    log::log(
+                        Level::Info,
+                        &tr!(
+                            format!(
+                                "[IFX 다판 스택] 세트 #{n}: {}겹 판재 자동 인식 -> 총 그립 두께 {:.2}mm ({:?})",
+                                st.layer_count, grip_t, st.layer_bodies
+                            ),
+                            format!(
+                                "[IFX Multi-Plate Stack] Set #{n}: {} layers detected -> total grip {:.2}mm ({:?})",
+                                st.layer_count, grip_t, st.layer_bodies
+                            )
+                        ),
+                    );
+                }
+            }
+            if st.is_slot {
+                slots_detected += 1;
+                if p.auto_slot_large_washer && !is_set_screw && !is_dowel_pin && p.head_type != "csk" {
+                    eff_top_washer = match eff_top_washer.as_str() {
+                        "none" | "plain" => "large_plain".to_string(),
+                        "spring" | "plain_spring" => "large_plain_spring".to_string(),
+                        other => other.to_string(),
+                    };
+                    if p.assembly_type == "through" {
+                        eff_bot_washer = match eff_bot_washer.as_str() {
+                            "none" | "plain" => "large_plain".to_string(),
+                            "spring" | "plain_spring" => "large_plain_spring".to_string(),
+                            other => other.to_string(),
+                        };
+                    }
+                    top_w_mode_s = effective_top_washer_mode(&p.head_type, &eff_top_washer).to_string();
+                    top_w_t = washer_stack_thickness(&top_w_mode_s, spec);
+                    log::log(
+                        Level::Info,
+                        &tr!(
+                            format!("[IFX 장공 감지] 세트 #{n}: 장공(Obround Slot) 감지 -> JIS B 1256 큰평와셔 자동 승격"),
+                            format!("[IFX Slot Detected] Set #{n}: Obround slot detected -> auto-upgraded to JIS B 1256 Large Plain Washer")
+                        ),
+                    );
+                }
+            }
+        }
         if p.cut_holes && effective_targets.is_empty() {
             if let Some(ref bname) = detected_owner_body {
                 effective_targets.push(bname.clone());
@@ -1147,7 +1307,7 @@ fn run_ifx(params_json: &str) -> Result<String, PluginError> {
             let c = calc_counterbore_spec(
                 spec,
                 &p.head_type,
-                top_w_mode,
+                &top_w_mode_s,
                 p.cb_dia_extra,
                 p.cb_depth_extra,
                 bot_pt.is_some(),
@@ -1183,16 +1343,51 @@ fn run_ifx(params_json: &str) -> Result<String, PluginError> {
             }
             (0.0, spec.cb_d)
         };
+
+        // SolidCraft v0.71.0 양면 카운터보어(`far`): 관통 체결 시 반대쪽 너트/와셔 매립용 자리파기 계산
+        let far_cb_opt: Option<(f64, f64)> = if p.cut_far_counterbore
+            && p.cut_holes
+            && p.assembly_type == "through"
+            && !is_set_screw
+            && !is_dowel_pin
+            && !effective_targets.is_empty()
+        {
+            let bot_w_t = washer_stack_thickness(&eff_bot_washer, spec);
+            let nut_h_v = nut_height(&p.nut_type, spec);
+            let far_d = (spec.nut_s * 1.155 + 3.0).max(spec.pw_od + 2.0).max(spec.cb_d_pw);
+            let max_far_h = (grip_t - cb_recess - 2.5).max(0.0);
+            let req_far_h = (nut_h_v + bot_w_t + 1.5).min(max_far_h);
+            if req_far_h > 0.5 {
+                log::log(
+                    Level::Info,
+                    &tr!(
+                        format!("[IFX 양면 카운터보어] 세트 #{n}: 반대면 너트 매립 Ø{far_d:.1} × 깊이 {req_far_h:.1}mm"),
+                        format!("[IFX Far Counterbore] Set #{n}: Far-side nut pocket Ø{far_d:.1} x depth {req_far_h:.1}mm")
+                    ),
+                );
+                Some((far_d, req_far_h))
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        let eff_grip_t = if let Some((_, fh)) = far_cb_opt {
+            (grip_t - fh).max(2.0)
+        } else {
+            grip_t
+        };
+
         let bolt_len = compute_bolt_len(
             spec,
             &p.assembly_type,
             &p.head_type,
             &p.length_mode,
             p.manual_length,
-            grip_t,
+            eff_grip_t,
             cb_recess,
-            &p.top_washer,
-            &p.bottom_washer,
+            &eff_top_washer,
+            &eff_bot_washer,
             &p.nut_type,
             p.tap_depth_factor,
         );
@@ -1209,11 +1404,11 @@ fn run_ifx(params_json: &str) -> Result<String, PluginError> {
             &tr!(
                 format!(
                     "[IFX 3D 축 판별] 세트 #{}: 유형={}, 벡터=({:.3},{:.3},{:.3}), 근거={}, 두께={:.2}mm",
-                    n, pl.kind.label(), inward_vec[0], inward_vec[1], inward_vec[2], axis_source, grip_t
+                    n, pl.kind.label(), inward_vec[0], inward_vec[1], inward_vec[2], axis_source, eff_grip_t
                 ),
                 format!(
                     "[IFX 3D Axis] Set #{}: kind={}, vec=({:.3},{:.3},{:.3}), source={}, grip={:.2}mm",
-                    n, pl.kind.label(), inward_vec[0], inward_vec[1], inward_vec[2], axis_source, grip_t
+                    n, pl.kind.label(), inward_vec[0], inward_vec[1], inward_vec[2], axis_source, eff_grip_t
                 )
             ),
         );
@@ -1222,7 +1417,7 @@ fn run_ifx(params_json: &str) -> Result<String, PluginError> {
             origin: pos,
             axis: axis.code().to_string(),
             dir_sign,
-            grip_t,
+            grip_t: eff_grip_t,
             cb_recess,
             assembly_type: p.assembly_type.clone(),
             head_type: p.head_type.clone(),
@@ -1232,11 +1427,14 @@ fn run_ifx(params_json: &str) -> Result<String, PluginError> {
             length_mode: p.length_mode.clone(),
             manual_length: p.manual_length,
             bolt_len,
-            top_washer: p.top_washer.clone(),
-            bottom_washer: p.bottom_washer.clone(),
+            top_washer: eff_top_washer,
+            bottom_washer: eff_bot_washer,
             nut_type: p.nut_type.clone(),
             tap_depth_factor: p.tap_depth_factor,
             thread_mode: p.thread_mode.clone(),
+            pitch_series: p.pitch_series.clone(),
+            thread_hand: p.thread_hand.clone(),
+            property_class: p.property_class.clone(),
             finish: p.finish.clone(),
             include_chamfer: p.include_chamfer,
             merge_set_body: p.merge_set_body,
@@ -1269,9 +1467,10 @@ fn run_ifx(params_json: &str) -> Result<String, PluginError> {
             axis,
             dir_sign,
             axis_source,
-            grip_t,
+            grip_t: eff_grip_t,
             cb_recess,
             eff_cb_d,
+            far_cb_opt,
             bolt_len,
             body_prefix,
             effective_targets,
@@ -1400,21 +1599,47 @@ fn run_ifx(params_json: &str) -> Result<String, PluginError> {
                         Ok(())
                     };
 
-                    // 1차 고속 경로: SolidCraft 0.57 네이티브 `solid.hole` (1회 호출 + 코스메틱 나사선·도면 주석 연동)
+                    // 1차 고속 경로: SolidCraft v0.71.0 네이티브 `solid.hole` (1회 호출 + 양면 카운터보어 + 세목/왼나사/공차등급 + 코스메틱 나사선)
+                    let eff_tap_d = tap_drill_for_pitch(spec, &p.pitch_series);
+                    let eff_clear_d = if is_dowel_pin { spec.d } else { spec.hole_clear };
+                    let thread_desig = thread_designation_str(spec, &p.pitch_series);
+                    let t_class_opt = Some(p.thread_class.as_str());
+                    let t_hand_opt = Some(p.thread_hand.as_str());
+
                     let mut native_hole_done = false;
-                    if p.assembly_type == "tapped" && effective_targets.len() >= 2 {
+                    if is_dowel_pin {
+                        native_hole_done = try_native_solid_hole(
+                            cut_pos,
+                            inward_vec,
+                            eff_clear_d,
+                            None,
+                            None,
+                            None,
+                            if p.assembly_type == "tapped" { Some(bolt_len) } else { None },
+                            false,
+                            None,
+                            None,
+                            None,
+                            false,
+                            effective_targets,
+                            &format!("{hole_uid} DowelH7Hole"),
+                        );
+                    } else if p.assembly_type == "tapped" && effective_targets.len() >= 2 {
                         if let Some(ref tb) = top_face_body {
                             let upper = [tb.clone()];
                             let lower: Vec<String> = effective_targets.iter().filter(|b| *b != tb).cloned().collect();
                             let up_ok = try_native_solid_hole(
                                 cut_pos,
                                 inward_vec,
-                                spec.hole_clear,
+                                eff_clear_d,
+                                None,
+                                None,
                                 None,
                                 None,
                                 false,
                                 cb_param,
                                 csk_param,
+                                None,
                                 false,
                                 &upper,
                                 &format!("{hole_uid} ClearHole"),
@@ -1425,10 +1650,13 @@ fn run_ifx(params_json: &str) -> Result<String, PluginError> {
                                 try_native_solid_hole(
                                     cut_pos,
                                     inward_vec,
-                                    spec.tap_drill,
-                                    Some(spec.name),
+                                    eff_tap_d,
+                                    Some(thread_desig.as_str()),
+                                    t_class_opt,
+                                    t_hand_opt,
                                     if is_blind_tap { Some(blind_tap_depth) } else { None },
                                     p.tap_drill_tip,
+                                    None,
                                     None,
                                     None,
                                     is_blind_tap,
@@ -1442,12 +1670,15 @@ fn run_ifx(params_json: &str) -> Result<String, PluginError> {
                         native_hole_done = try_native_solid_hole(
                             cut_pos,
                             inward_vec,
-                            spec.tap_drill,
-                            Some(spec.name),
+                            eff_tap_d,
+                            Some(thread_desig.as_str()),
+                            t_class_opt,
+                            t_hand_opt,
                             if is_blind_tap { Some(blind_tap_depth) } else { None },
                             p.tap_drill_tip,
                             cb_param,
                             csk_param,
+                            None,
                             false,
                             effective_targets,
                             &format!("{hole_uid} TapHole"),
@@ -1456,12 +1687,15 @@ fn run_ifx(params_json: &str) -> Result<String, PluginError> {
                         native_hole_done = try_native_solid_hole(
                             cut_pos,
                             inward_vec,
-                            spec.hole_clear,
+                            eff_clear_d,
+                            None,
+                            None,
                             None,
                             None,
                             false,
                             cb_param,
                             csk_param,
+                            pf.far_cb_opt,
                             false,
                             effective_targets,
                             &format!("{hole_uid} Hole"),
@@ -1681,6 +1915,17 @@ fn run_ifx(params_json: &str) -> Result<String, PluginError> {
     let mut shared_reuse_count: usize = 0;
     let mut builtin_placed_total: usize = 0;
     let mut family_placed_total: usize = 0;
+    struct PendingJoint {
+        host_occ: u64,
+        bolt_occ: u64,
+        aux_occs: Vec<u64>,
+        seat_pt: [f64; 3],
+        inward: [f64; 3],
+        name: String,
+    }
+    let mut pending_joints: Vec<PendingJoint> = Vec::new();
+    let mut mechanics_warnings_all: Vec<String> = Vec::new();
+    let mut last_mech_summary: Option<Value> = None;
 
     for pf in &planned {
         let n = pf.n;
@@ -1701,6 +1946,8 @@ fn run_ifx(params_json: &str) -> Result<String, PluginError> {
         let mut bolt_body_out = String::new();
         let mut aux_bodies_out: Vec<String> = Vec::new();
         let mut uid_out = String::new();
+        let mut placed_bolt_occ_id: Option<u64> = None;
+        let mut placed_aux_occ_ids: Vec<u64> = Vec::new();
 
         // (B-0) 하이브리드 표준 부품 모드 (SolidCraft 내장 표준품 + `.sc` 패밀리 테이블 라이브러리)
         //       -> 스케치·돌출 피처 0개로 볼트·와셔·너트를 개별 어셈블리 표준품으로 조립 배치!
@@ -1751,6 +1998,12 @@ fn run_ifx(params_json: &str) -> Result<String, PluginError> {
                 bolt_body_out = hyb.bolt_part.comp_id.clone();
                 aux_bodies_out = hyb.aux_parts.iter().map(|ap| ap.comp_id.clone()).collect();
                 uid_out = format!("{}_{}", hyb.bolt_part.source.to_uppercase(), hyb.bolt_part.comp_id);
+                placed_bolt_occ_id = extract_occurrence_id_u64(&hyb.bolt_part.occ_ref);
+                placed_aux_occ_ids = hyb
+                    .aux_parts
+                    .iter()
+                    .filter_map(|ap| extract_occurrence_id_u64(&ap.occ_ref))
+                    .collect();
             }
         }
 
@@ -1799,6 +2052,7 @@ fn run_ifx(params_json: &str) -> Result<String, PluginError> {
                         );
                         bolt_body_out = existing_master.comp_id.clone();
                         uid_out = format!("COPY_{}", existing_master.comp_id);
+                        placed_bolt_occ_id = extract_occurrence_id_u64(&new_occ);
                     }
                 }
             }
@@ -1886,6 +2140,7 @@ fn run_ifx(params_json: &str) -> Result<String, PluginError> {
                     );
                     if comp_moved_ok {
                         moved_any_occurrence = true;
+                        placed_bolt_occ_id = extract_occurrence_id_u64(occ_ref);
                         if p.share_instances {
                             master_cache_opt.get_or_insert_with(HashMap::new).insert(
                                 pf.spec_key.clone(),
@@ -1923,6 +2178,71 @@ fn run_ifx(params_json: &str) -> Result<String, PluginError> {
             uid_out = uid;
         }
 
+        if p.use_component && !in_preview && p.joint_mode != "none" {
+            if let Some(b_occ) = placed_bolt_occ_id {
+                let host_occ = pf
+                    .effective_targets
+                    .first()
+                    .map(|b| find_occurrence_for_body(b, &existing_comps))
+                    .unwrap_or(0);
+                pending_joints.push(PendingJoint {
+                    host_occ,
+                    bolt_occ: b_occ,
+                    aux_occs: placed_aux_occ_ids,
+                    seat_pt: pos,
+                    inward: inward_vec,
+                    name: format!("IFX_Joint_R{run_id}_S{n}"),
+                });
+            }
+        }
+
+        // 토크·축력·유효 나사물림 공학 계산 및 경고 로깅
+        let pclass = PropertyClass::resolve(&p.property_class, &p.finish, &p.head_type);
+        let bmat = BaseMaterial::from_str(&p.base_material);
+        let top_w_eff = effective_top_washer_mode(&rec.head_type, &rec.top_washer);
+        let mech = if !is_dowel_pin {
+            let m = calc_fastener_mechanics(
+                spec,
+                &p.pitch_series,
+                pclass,
+                bmat,
+                &rec.assembly_type,
+                grip_t,
+                bolt_len,
+                pf.top_w_t,
+                top_w_eff,
+                &rec.head_type,
+            );
+            let warns = m.warning_messages();
+            for w in &warns {
+                if !mechanics_warnings_all.contains(w) {
+                    mechanics_warnings_all.push(w.clone());
+                }
+                log::log(
+                    Level::Warn,
+                    &tr!(
+                        format!("[IFX 공학 경고] 세트 #{n} ({}): {w}", spec.name),
+                        format!("[IFX Engineering Warning] Set #{n} ({}): {w}", spec.name)
+                    ),
+                );
+            }
+            let mv = json!({
+                "property_class": pclass.code(),
+                "pitch_mm": m.pitch_mm,
+                "stress_area_mm2": m.stress_area_mm2,
+                "recommended_torque_nm": m.torque_nm,
+                "preload_kn": m.preload_kn,
+                "min_engagement_mm": m.min_engagement_mm,
+                "actual_engagement_mm": m.actual_engagement_mm,
+                "engagement_ok": m.engagement_ok,
+                "warnings": warns
+            });
+            last_mech_summary = Some(mv.clone());
+            Some(mv)
+        } else {
+            None
+        };
+
         let rec_label = if let Some(dia) = pl.detected_diameter {
             format!("Ø{:.2}mm -> {}x{:.0}", dia, spec.name, bolt_len)
         } else {
@@ -1959,7 +2279,8 @@ fn run_ifx(params_json: &str) -> Result<String, PluginError> {
             "bolt_length_mm": bolt_len,
             "grip_thickness_mm": grip_t,
             "bolt_body": bolt_body_out,
-            "aux_bodies": aux_bodies_out
+            "aux_bodies": aux_bodies_out,
+            "mechanics": mech
         }));
     }
 
@@ -1985,6 +2306,32 @@ fn run_ifx(params_json: &str) -> Result<String, PluginError> {
     }
     if p.use_component {
         activate_root_or_path(prev_active.as_ref());
+    }
+
+    // SolidCraft v0.71.0 어셈블리 강체 조인트 일괄 구속 (Capture Position 이후 루트 컨텍스트에서 수행)
+    let mut joints_created: usize = 0;
+    if !pending_joints.is_empty() && !in_preview {
+        for pj in &pending_joints {
+            if bind_fastener_set_joints(
+                pj.host_occ,
+                pj.bolt_occ,
+                &pj.aux_occs,
+                pj.seat_pt,
+                pj.inward,
+                &pj.name,
+            ) {
+                joints_created += 1;
+            }
+        }
+        if joints_created > 0 {
+            log::log(
+                Level::Info,
+                &tr!(
+                    format!("[IFX 조인트 구속] 강체 조인트 {joints_created}세트 자동 연결 완료"),
+                    format!("[IFX Assembly Joints] Bound {joints_created} rigid fastener sets")
+                ),
+            );
+        }
     }
 
     // 타임라인 폴더로 묶기 (루트 바디 모드일 때 볼트 피처 폴더화; 컴포넌트 모드에서는 1단계 홀 폴더 ID 보고)
@@ -2059,6 +2406,25 @@ fn run_ifx(params_json: &str) -> Result<String, PluginError> {
         }
     }
 
+    if !in_preview {
+        save_ifx_storage_patch(
+            json!({
+                "last_placement": {
+                    "count": created_sets.len(),
+                    "head_type": p.head_type,
+                    "pitch_series": p.pitch_series,
+                    "property_class": p.property_class,
+                    "base_material": p.base_material,
+                    "joints_created": joints_created,
+                    "multi_plate_stacks": multi_plate_stacks,
+                    "slots_detected": slots_detected,
+                    "warnings": mechanics_warnings_all
+                }
+            }),
+            false,
+        );
+    }
+
     Ok(json!({
         "status": "ok",
         "preset": p.preset,
@@ -2067,7 +2433,17 @@ fn run_ifx(params_json: &str) -> Result<String, PluginError> {
         "head_type": p.head_type,
         "drive_type": p.drive_type,
         "nut_type": p.nut_type,
+        "pitch_series": p.pitch_series,
+        "thread_hand": p.thread_hand,
+        "property_class": p.property_class,
         "count": created_sets.len(),
+        "auto_filled_holes": auto_filled_holes,
+        "pattern_count": pattern_expanded,
+        "multi_plate_stacks": multi_plate_stacks,
+        "slots_detected": slots_detected,
+        "joints_created": joints_created,
+        "mechanics": last_mech_summary,
+        "mechanics_warnings": mechanics_warnings_all,
         "timeline_folder": folder_id,
         "preview": in_preview,
         "part_source": p.part_source,
@@ -2084,13 +2460,26 @@ impl Guest for IfxPlugin {
         if entry == "refresh-bom" {
             return panel::collect_and_update_ifx_bom(false).map(|v| v.to_string());
         }
+        if entry == "select-bom-row" {
+            return panel::select_ifx_bom_row(&params);
+        }
+        if entry == "open-edit-selected" {
+            return panel::open_edit_for_selected_bom_row(&params);
+        }
         let res = match entry.as_str() {
             "make-fastener" => run_ifx(&params),
             "edit-fastener" => run_edit_fastener(&params),
+            "delete-fastener" => run_delete_fastener(&params),
+            "check-fasteners" => run_check_fasteners(&params),
+            "place-sheet-hardware" => run_place_sheet_hardware(&params),
             "manage-presets" => run_manage_presets(&params),
             other => Err(invalid_input("entry", tr!(format!("알 수 없는 엔트리: {other}"), format!("Unknown plugin entry: {other}")))),
         }?;
-        if matches!(entry.as_str(), "make-fastener" | "edit-fastener") && !is_preview_mode() {
+        if matches!(
+            entry.as_str(),
+            "make-fastener" | "edit-fastener" | "delete-fastener" | "check-fasteners" | "place-sheet-hardware"
+        ) && !is_preview_mode()
+        {
             let _ = panel::collect_and_update_ifx_bom(false);
         }
         Ok(res)
@@ -2239,6 +2628,9 @@ mod tests {
             nut_type: "none".to_string(),
             tap_depth_factor: 1.5,
             thread_mode: "none".to_string(),
+            pitch_series: "coarse".to_string(),
+            thread_hand: "right".to_string(),
+            property_class: "auto".to_string(),
             finish: "auto".to_string(),
             include_chamfer: true,
             merge_set_body: false,

@@ -1,0 +1,26 @@
+{
+  "entry": "place-sheet-hardware",
+  "description": "Auto-recognize 2mm solid plate as sheet metal and place 2x1 grid of PEM clinch nuts (M4) via native sheet.hardware",
+  "design": "fixtures/sheet_plate.sc",
+  "params": {
+    "selection": [{"kind": "face", "body": "SheetPlate", "point": [50.0, 40.0, 2.0]}],
+    "hardware_kind": "nut",
+    "thread": "M4",
+    "auto_recognize_sheet": true,
+    "pattern_mode": "grid",
+    "pattern_cols": 2,
+    "pattern_rows": 1,
+    "pattern_pitch_x_mm": 40.0,
+    "pattern_pitch_y_mm": 20.0
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "status": "ok",
+        "count": 2,
+        "hardware_kind": "nut",
+        "thread": "M4"
+      }
+    }
+  }
+}

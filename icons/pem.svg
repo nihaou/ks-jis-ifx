@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Sheet Metal PEM Hardware</title>
+  <path d="M6 31L22 31L22 41L6 41Z" fill="#8e9faf" stroke="#34465b" stroke-width="2.55" stroke-linejoin="round"/>
+  <path d="M42 31L58 31L58 41L42 41Z" fill="#8e9faf" stroke="#34465b" stroke-width="2.55" stroke-linejoin="round"/>
+  <path d="M18 14L46 14L46 31L42 31L42 47L22 47L22 31L18 31Z" fill="#236ead" stroke="#34465b" stroke-width="2.55" stroke-linejoin="round"/>
+  <path d="M27 14L37 14L37 47L27 47Z" fill="#b9ddf8" stroke="#34465b" stroke-width="2.2" stroke-linejoin="round"/>
+</svg>

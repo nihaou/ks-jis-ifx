@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>IFX DFM Check</title>
+  <path d="M10 10L36 10L36 22L10 22Z" fill="#236ead" stroke="#34465b" stroke-width="2.55" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M17 22L29 22L29 52L17 52Z" fill="#8e9faf" stroke="#34465b" stroke-width="2.55" stroke-linejoin="round" stroke-linecap="round"/>
+  <circle cx="43" cy="41" r="15" fill="#b9ddf8" stroke="#34465b" stroke-width="2.55"/>
+  <path d="M36 41L41 46L51 35" fill="none" stroke="#236ead" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

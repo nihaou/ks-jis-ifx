@@ -855,8 +855,8 @@ pub(crate) fn cut_hole_3d_tool_component(
     Ok(())
 }
 
-/// SolidCraft 0.57 네이티브 `solid.hole` 고속 가공 경로 (1회 호출로 홀+카운터보어/카운터싱크+코스메틱 나사선 생성).
-/// 호스트 명령 호출 수를 대폭 줄이고 Preferences > Cosmetic thread markings 및 2D 도면 나사 주석과 자동 연동된다.
+/// SolidCraft v0.71.0 네이티브 `solid.hole` 고속 가공 경로:
+/// 1회 호출로 홀 + 카운터보어/카운터싱크 + 양면 자리파기(`far`) + 세목/왼나사/공차등급(`thread_class`, `hand`) + 코스메틱 나사선 생성.
 /// 실패 시 `false`를 반환해 기존 스케치/3D 툴 폴백 경로로 안전하게 전환한다.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn try_native_solid_hole(
@@ -864,10 +864,13 @@ pub(crate) fn try_native_solid_hole(
     inward_vec: [f64; 3],
     hole_d: f64,
     thread_designation: Option<&str>,
+    thread_class: Option<&str>,
+    thread_hand: Option<&str>,
     blind_depth: Option<f64>,
     tap_drill_tip: bool,
     cb_opt: Option<(f64, f64)>,
     csk_opt: Option<(f64, f64, f64)>,
+    far_cb_opt: Option<(f64, f64)>,
     measure_from_pos: bool,
     targets: &[String],
     feat_name: &str,
@@ -912,9 +915,29 @@ pub(crate) fn try_native_solid_hole(
         params.insert("type".to_string(), json!("simple"));
     }
 
+    // SolidCraft v0.71.0 양면 카운터보어 (`far`: 관통 홀 반대쪽 너트/볼트 매립 자리파기)
+    if let Some((f_d, f_h)) = far_cb_opt {
+        if blind_depth.is_none() && f_d > hole_d + 0.2 && f_h > 0.2 {
+            params.insert(
+                "far".to_string(),
+                json!({
+                    "type": "counterbore",
+                    "cb_diameter": f_d,
+                    "cb_depth": f_h
+                }),
+            );
+        }
+    }
+
     if let Some(desig) = thread_designation {
         params.insert("thread".to_string(), json!(desig));
         params.insert("modeled".to_string(), json!(false));
+        if let Some(tc) = thread_class.filter(|s| !s.trim().is_empty()) {
+            params.insert("thread_class".to_string(), json!(tc));
+        }
+        if let Some(hand) = thread_hand.filter(|s| s.eq_ignore_ascii_case("left")) {
+            params.insert("hand".to_string(), json!(hand));
+        }
         if let Some(dep) = blind_depth {
             params.insert("depth".to_string(), json!(dep));
             params.insert(

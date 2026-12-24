@@ -330,3 +330,385 @@ pub fn recommend_fastener_by_diameter(dia: f64, assembly_type: &str) -> &'static
     }
     matched
 }
+
+// ============================================================================
+// v0.5.0 상용 실무 규격 확장: 세목 나사(Fine Pitch) · 대형 평와셔 · 플랜지/캡너트 ·
+// 다웰핀(JIS B 1354) · 강도등급별 권장 토크(N·m)/초기 축력(kN) · 모재별 유효 나사물림
+// ============================================================================
+
+/// KS B 0207 / JIS B 0207 미터 세목(Fine Pitch) 표준 피치 (mm).
+pub fn fine_pitch_for_size(size: &str) -> Option<f64> {
+    match size.to_ascii_uppercase().as_str() {
+        "M6" => Some(0.75),
+        "M8" => Some(1.0),
+        "M10" => Some(1.25),
+        "M12" => Some(1.25),
+        "M16" => Some(1.5),
+        "M20" => Some(1.5),
+        "M24" => Some(2.0),
+        "M30" => Some(2.0),
+        _ => None,
+    }
+}
+
+pub fn effective_pitch(spec: &FastenerSpec, pitch_series: &str) -> f64 {
+    if pitch_series.eq_ignore_ascii_case("fine") {
+        fine_pitch_for_size(spec.name).unwrap_or(spec.pitch)
+    } else {
+        spec.pitch
+    }
+}
+
+pub fn thread_designation_str(spec: &FastenerSpec, pitch_series: &str) -> String {
+    if pitch_series.eq_ignore_ascii_case("fine") {
+        if let Some(fp) = fine_pitch_for_size(spec.name) {
+            if (fp - fp.round()).abs() < 1e-4 {
+                return format!("{}x{:.1}", spec.name, fp);
+            }
+            return format!("{}x{}", spec.name, fp);
+        }
+    }
+    spec.name.to_string()
+}
+
+pub fn tap_drill_for_pitch(spec: &FastenerSpec, pitch_series: &str) -> f64 {
+    if pitch_series.eq_ignore_ascii_case("fine") {
+        if let Some(fp) = fine_pitch_for_size(spec.name) {
+            return ((spec.d - fp) * 10.0).round() / 10.0;
+        }
+    }
+    spec.tap_drill
+}
+
+/// JIS B 1256 대형(Large OD) 평와셔 치수 `(id, od, t)` — 장공(Obround Slot) 및 연질 모재용.
+pub fn large_washer_dims(spec: &FastenerSpec) -> (f64, f64, f64) {
+    match spec.name {
+        "M3" => (3.2, 9.0, 0.8),
+        "M4" => (4.3, 12.0, 1.0),
+        "M5" => (5.3, 15.0, 1.2),
+        "M6" => (6.4, 18.0, 1.6),
+        "M8" => (8.4, 24.0, 2.0),
+        "M10" => (10.5, 30.0, 2.5),
+        "M12" => (13.0, 37.0, 3.0),
+        "M16" => (17.0, 50.0, 3.0),
+        "M20" => (21.0, 60.0, 4.0),
+        "M24" => (25.0, 72.0, 5.0),
+        "M30" => (31.0, 92.0, 6.0),
+        _ => (spec.pw_id, spec.pw_od * 1.4, (spec.pw_t * 1.25).max(1.0)),
+    }
+}
+
+/// JIS B 1190 육각 플랜지 너트 치수 `(s, m_total, dc, flange_c)`.
+pub fn flange_nut_dims(spec: &FastenerSpec) -> (f64, f64, f64, f64) {
+    (
+        spec.flg_s,
+        (spec.nut1_m * 1.22).max(spec.nut1_m + 0.8),
+        spec.flg_dc,
+        spec.flg_c.max(0.8),
+    )
+}
+
+/// JIS B 1183 캡 너트(도토리 너트 / Acorn Cap Nut) 치수 `(s, m_hex, h_total)`.
+pub fn cap_nut_dims(spec: &FastenerSpec) -> (f64, f64, f64) {
+    let m_hex = spec.nut1_m;
+    let h_total = (spec.nut1_m * 1.75).max(spec.d * 1.45);
+    (spec.nut_s, m_hex, h_total)
+}
+
+/// 볼트 머리 / 너트 체결 시 복스 소켓 또는 렌치 외경 (mm) — `inspect.socket_reach` 공구 접근성 검증용.
+pub fn socket_od_for_fastener(spec: &FastenerSpec, head_type: &str) -> f64 {
+    match head_type {
+        "hex" | "flange" => (spec.hex_s * 1.42 + 2.0).max(spec.hex_s + 4.0),
+        "socket" | "low" | "ultralow" | "button" | "set_screw" => (spec.shcs_s * 1.35 + 2.0).max(spec.shcs_dk * 0.85),
+        "pan" | "truss" | "csk" => (spec.pan_dk * 1.15).max(8.0),
+        "eyebolt" => spec.eye_d1 + 4.0,
+        "dowel_pin" => spec.d + 2.0,
+        _ => (spec.hex_s * 1.4).max(10.0),
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PropertyClass {
+    Class4_8,
+    Class8_8,
+    Class10_9,
+    Class12_9,
+    SusA2_70,
+    SusA4_80,
+    Brass,
+    Titanium,
+}
+
+impl PropertyClass {
+    pub fn resolve(grade_opt: &str, finish: &str, head_type: &str) -> Self {
+        match grade_opt.trim().to_ascii_lowercase().as_str() {
+            "4.8" => return Self::Class4_8,
+            "8.8" => return Self::Class8_8,
+            "10.9" => return Self::Class10_9,
+            "12.9" => return Self::Class12_9,
+            "a2-70" | "a2_70" | "sus304" => return Self::SusA2_70,
+            "a4-80" | "a4_80" | "sus316" => return Self::SusA4_80,
+            "brass" => return Self::Brass,
+            "titanium" => return Self::Titanium,
+            _ => {}
+        }
+        match finish {
+            "scm435_black" => Self::Class12_9,
+            "steel_zinc" => Self::Class8_8,
+            "sus304" => Self::SusA2_70,
+            "brass" => Self::Brass,
+            "titanium" => Self::Titanium,
+            _ => match head_type {
+                "socket" | "low" | "ultralow" | "set_screw" => Self::Class12_9,
+                "hex" | "flange" | "stud" => Self::Class8_8,
+                _ => Self::SusA2_70,
+            },
+        }
+    }
+
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Class4_8 => "4.8",
+            Self::Class8_8 => "8.8",
+            Self::Class10_9 => "10.9",
+            Self::Class12_9 => "12.9",
+            Self::SusA2_70 => "A2-70",
+            Self::SusA4_80 => "A4-80",
+            Self::Brass => "C3604",
+            Self::Titanium => "Ti-Gr5",
+        }
+    }
+
+    /// SolidCraft `parts.insert` 공식 `property_class` enum 매핑.
+    pub fn parts_property_class(self) -> Option<&'static str> {
+        match self {
+            Self::Class4_8 => Some("4.8"),
+            Self::Class8_8 => Some("8.8"),
+            Self::Class10_9 => Some("10.9"),
+            Self::Class12_9 => Some("12.9"),
+            _ => None,
+        }
+    }
+
+    /// SolidCraft `parts.insert` 와셔 권장 경도 (`10.9`/`12.9` 고장력 볼트 아래 300 HV).
+    pub fn recommended_washer_hv(self) -> &'static str {
+        match self {
+            Self::Class10_9 | Self::Class12_9 => "300 HV",
+            _ => "200 HV",
+        }
+    }
+
+    pub fn is_high_strength(self) -> bool {
+        matches!(self, Self::Class10_9 | Self::Class12_9)
+    }
+
+    /// 항복강도 Rp0.2 (MPa, KS B 0233 / ISO 898-1 / ISO 3506-1).
+    pub fn yield_mpa(self) -> f64 {
+        match self {
+            Self::Class4_8 => 340.0,
+            Self::Class8_8 => 640.0,
+            Self::Class10_9 => 940.0,
+            Self::Class12_9 => 1100.0,
+            Self::SusA2_70 => 450.0,
+            Self::SusA4_80 => 600.0,
+            Self::Brass => 210.0,
+            Self::Titanium => 830.0,
+        }
+    }
+
+    /// 표준 마찰계수 기반 너트 계수 K (일반 건조/경유 도포 기준).
+    pub fn nut_factor_k(self) -> f64 {
+        match self {
+            Self::SusA2_70 | Self::SusA4_80 => 0.22,
+            Self::Titanium => 0.22,
+            Self::Brass => 0.18,
+            _ => 0.20,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BaseMaterial {
+    Steel,
+    CastIron,
+    Aluminum,
+    Plastic,
+}
+
+impl BaseMaterial {
+    pub fn from_str(s: &str) -> Self {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "cast_iron" | "castiron" | "fc" => Self::CastIron,
+            "aluminum" | "al" | "al6061" => Self::Aluminum,
+            "plastic" | "resin" | "pom" | "mc" => Self::Plastic,
+            _ => Self::Steel,
+        }
+    }
+
+    /// 모재별 최소 유효 나사물림 계수 (× d, VDI 2230 / 실무 설계 기준).
+    pub fn min_engagement_factor(self) -> f64 {
+        match self {
+            Self::Steel => 1.0,
+            Self::CastIron => 1.25,
+            Self::Aluminum => 1.6,
+            Self::Plastic => 2.0,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Steel => tr!("강재(1.0D)", "Steel (1.0D)"),
+            Self::CastIron => tr!("주철(1.25D)", "Cast Iron (1.25D)"),
+            Self::Aluminum => tr!("알루미늄(1.6D)", "Aluminum (1.6D)"),
+            Self::Plastic => tr!("수지/플라스틱(2.0D)", "Plastic (2.0D)"),
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct FastenerMechanics {
+    pub property_class: &'static str,
+    pub pitch_mm: f64,
+    pub stress_area_mm2: f64,
+    pub preload_kn: f64,
+    pub torque_nm: f64,
+    pub min_engagement_mm: f64,
+    pub actual_engagement_mm: f64,
+    pub engagement_ok: bool,
+    pub high_strength_washer_warn: bool,
+}
+
+impl FastenerMechanics {
+    pub fn warning_messages(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        if !self.engagement_ok {
+            out.push(tr!(
+                format!(
+                    "유효 나사물림 부족 ({:.1}mm < 최소 {:.1}mm)",
+                    self.actual_engagement_mm, self.min_engagement_mm
+                ),
+                format!(
+                    "Insufficient thread engagement ({:.1}mm < min {:.1}mm)",
+                    self.actual_engagement_mm, self.min_engagement_mm
+                )
+            ));
+        }
+        if self.high_strength_washer_warn {
+            out.push(tr!(
+                format!("고장력 볼트({}) 연질 모재 체결: 상단 평와셔 권장", self.property_class),
+                format!("High-strength bolt ({}) on soft base: top plain washer recommended", self.property_class)
+            ));
+        }
+        out
+    }
+}
+
+/// KS B 0233 / ISO 898-1 / VDI 2230 간이 체결 역학 계산:
+/// - 유효 인장응력 단면적 As = (π/4) × (d - 0.9382·P)²
+/// - 목표 초기 축력 Fv = 0.70 × Rp0.2 × As (비영구 체결 표준 70% 항복)
+/// - 권장 체결 토크 T = K × Fv × d / 1000 (N·m)
+/// - 탭 체결 유효 나사물림 길이 검증 (`actual_engagement >= min_engagement_factor * d`)
+#[allow(clippy::too_many_arguments)]
+pub fn calc_fastener_mechanics(
+    spec: &FastenerSpec,
+    pitch_series: &str,
+    prop_class: PropertyClass,
+    base_mat: BaseMaterial,
+    assembly_type: &str,
+    grip_t: f64,
+    bolt_len: f64,
+    top_w_t: f64,
+    top_washer_mode: &str,
+    head_type: &str,
+) -> FastenerMechanics {
+    let p = effective_pitch(spec, pitch_series);
+    let d_eff = (spec.d - 0.9382 * p).max(0.5);
+    let area_mm2 = std::f64::consts::FRAC_PI_4 * d_eff * d_eff;
+    let preload_n = 0.70 * prop_class.yield_mpa() * area_mm2;
+    let preload_kn = preload_n / 1000.0;
+    let torque_nm = prop_class.nut_factor_k() * preload_n * (spec.d / 1000.0);
+
+    let is_non_threaded = head_type == "dowel_pin";
+    let min_eng = if is_non_threaded {
+        spec.d * 1.0
+    } else {
+        spec.d * base_mat.min_engagement_factor()
+    };
+    let actual_eng = if assembly_type == "tapped" {
+        (bolt_len - top_w_t).max(0.0)
+    } else {
+        // 관통 볼트는 너트 높이 + 잉여 나사산 확보 여부 점검
+        (bolt_len - grip_t - top_w_t).max(0.0)
+    };
+    let engagement_ok = if is_non_threaded {
+        bolt_len >= spec.d * 1.5
+    } else if assembly_type == "tapped" {
+        actual_eng + 0.05 >= min_eng
+    } else {
+        actual_eng + 0.05 >= spec.nut1_m * 0.85
+    };
+    let high_strength_washer_warn = prop_class.is_high_strength()
+        && matches!(base_mat, BaseMaterial::Aluminum | BaseMaterial::Plastic)
+        && top_washer_mode == "none"
+        && !matches!(head_type, "csk" | "set_screw" | "dowel_pin" | "flange");
+
+    FastenerMechanics {
+        property_class: prop_class.code(),
+        pitch_mm: p,
+        stress_area_mm2: (area_mm2 * 100.0).round() / 100.0,
+        preload_kn: (preload_kn * 100.0).round() / 100.0,
+        torque_nm: (torque_nm * 100.0).round() / 100.0,
+        min_engagement_mm: (min_eng * 10.0).round() / 10.0,
+        actual_engagement_mm: (actual_eng * 10.0).round() / 10.0,
+        engagement_ok,
+        high_strength_washer_warn,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_fine_pitch_and_mechanics_calculations() {
+        let m8 = find_fastener("M8").unwrap();
+        assert_eq!(thread_designation_str(m8, "coarse"), "M8");
+        assert_eq!(thread_designation_str(m8, "fine"), "M8x1.0");
+        assert!((tap_drill_for_pitch(m8, "fine") - 7.0).abs() < 1e-6);
+
+        // M8 12.9 coarse: As ~ 36.6 mm2, Fv ~ 28.2 kN, T ~ 45.1 N·m
+        let mech = calc_fastener_mechanics(
+            m8,
+            "coarse",
+            PropertyClass::Class12_9,
+            BaseMaterial::Aluminum,
+            "tapped",
+            12.0,
+            10.0,
+            0.0,
+            "none",
+            "socket",
+        );
+        assert!(mech.torque_nm > 35.0 && mech.torque_nm < 52.0, "M8 12.9 torque={}", mech.torque_nm);
+        assert!(mech.preload_kn > 24.0 && mech.preload_kn < 32.0);
+        // 10mm < 1.6 * 8 = 12.8mm -> engagement warning in Aluminum!
+        assert!(!mech.engagement_ok);
+        assert!(mech.high_strength_washer_warn);
+
+        // M8 12.9 in Steel with 16mm tapped bolt -> OK!
+        let mech_ok = calc_fastener_mechanics(
+            m8,
+            "coarse",
+            PropertyClass::Class12_9,
+            BaseMaterial::Steel,
+            "tapped",
+            12.0,
+            16.0,
+            1.6,
+            "plain",
+            "socket",
+        );
+        assert!(mech_ok.engagement_ok);
+        assert!(!mech_ok.high_strength_washer_warn);
+    }
+}

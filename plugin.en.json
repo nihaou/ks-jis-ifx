@@ -1,15 +1,17 @@
 {
   "id": "ks-jis-ifx",
   "name": "KS/JIS Intelligent Fastener (IFX)",
-  "version": "0.2.0",
-  "min_host_version": "0.61.0",
-  "description": "Creo IFX-style KS/JIS fastener plugin combining SolidCraft Standard Parts, .sc Family Table links (reuse:true), auto-generator, and shared parametric fallback.",
+  "version": "0.5.0",
+  "min_host_version": "0.71.0",
+  "description": "Creo IFX-style KS/JIS fastener suite for SolidCraft v0.71+: 13 fastener types, auto-joints, multi-plate stacks, PCD/grid patterns, torque/DFM audit, PEM hardware & interactive BOM.",
   "capabilities": [
     "commands@0.2",
     "dialog@0.1",
     "user-storage@0.1",
     "design@0.1",
-    "ui@0.1"
+    "ui@0.1",
+    "storage@0.1",
+    "forms@0.1"
   ],
   "$defs": {
     "pick_geom": {
@@ -19,6 +21,7 @@
         "accept": [
           "sketch_curve",
           "sketch_point",
+          "vertex",
           "edge",
           "face"
         ]
@@ -53,7 +56,7 @@
     },
     "head_type_make": {
       "type": "string",
-      "title": "Bolt / Screw Type (KS/JIS/ISO 11 Types)",
+      "title": "Fastener Type (KS/JIS/ISO 13 Types)",
       "oneOf": [
         {
           "const": "hex",
@@ -109,6 +112,16 @@
           "const": "eyebolt",
           "title": "Eye Bolt (KS B 1033 / JIS B 1168, standard length)",
           "x-solidcraft-icon": "icons/eyebolt.svg"
+        },
+        {
+          "const": "dowel_pin",
+          "title": "Dowel Pin (JIS B 1354, H7 Fit)",
+          "x-solidcraft-icon": "icons/dowel.svg"
+        },
+        {
+          "const": "stud",
+          "title": "Double-End Stud Bolt (JIS B 1173)",
+          "x-solidcraft-icon": "icons/stud.svg"
         }
       ],
       "default": "socket"
@@ -269,6 +282,14 @@
         {
           "const": "plain_spring",
           "title": "Plain + Spring Washer"
+        },
+        {
+          "const": "large_plain",
+          "title": "Large Plain Washer (JIS B 1256 / Slot)"
+        },
+        {
+          "const": "large_plain_spring",
+          "title": "Large Plain + Spring Washer"
         }
       ]
     },
@@ -294,6 +315,14 @@
         {
           "const": "plain_spring",
           "title": "Plain + Spring Washer"
+        },
+        {
+          "const": "large_plain",
+          "title": "Large Plain Washer (JIS B 1256 / Slot)"
+        },
+        {
+          "const": "large_plain_spring",
+          "title": "Large Plain + Spring Washer"
         }
       ],
       "default": "keep"
@@ -319,7 +348,8 @@
               "pan",
               "truss",
               "csk",
-              "eyebolt"
+              "eyebolt",
+              "stud"
             ]
           }
         ]
@@ -336,6 +366,18 @@
         {
           "const": "nyloc",
           "title": "Nylon Lock Nut (DIN 985)"
+        },
+        {
+          "const": "flange_nut",
+          "title": "Hex Flange Nut (JIS B 1190)"
+        },
+        {
+          "const": "cap_nut",
+          "title": "Acorn Cap Nut (JIS B 1183)"
+        },
+        {
+          "const": "double_nut",
+          "title": "Double Lock Nut (JIS B 1181 Type1+3)"
         },
         {
           "const": "none",
@@ -588,6 +630,153 @@
         }
       ],
       "default": "hybrid_builtin_first"
+    },
+    "pitch_series_make": {
+      "type": "string",
+      "title": "Thread Pitch Series",
+      "oneOf": [
+        {
+          "const": "coarse",
+          "title": "Coarse Pitch (KS/JIS B 0205 Standard)"
+        },
+        {
+          "const": "fine",
+          "title": "Fine Pitch (KS/JIS B 0207, e.g. M8x1.0)"
+        }
+      ],
+      "default": "coarse"
+    },
+    "pitch_series_edit": {
+      "type": "string",
+      "title": "Thread Pitch Series",
+      "oneOf": [
+        {
+          "const": "keep",
+          "title": "Keep current"
+        },
+        {
+          "const": "coarse",
+          "title": "Coarse Pitch (KS/JIS B 0205 Standard)"
+        },
+        {
+          "const": "fine",
+          "title": "Fine Pitch (KS/JIS B 0207, e.g. M8x1.0)"
+        }
+      ],
+      "default": "keep"
+    },
+    "property_class_make": {
+      "type": "string",
+      "title": "Property Class (Torque & Preload)",
+      "oneOf": [
+        {
+          "const": "auto",
+          "title": "Auto by Material / Head"
+        },
+        {
+          "const": "4.8",
+          "title": "4.8 (Rp0.2 340 MPa)"
+        },
+        {
+          "const": "8.8",
+          "title": "8.8 (Rp0.2 640 MPa)"
+        },
+        {
+          "const": "10.9",
+          "title": "10.9 (Rp0.2 940 MPa)"
+        },
+        {
+          "const": "12.9",
+          "title": "12.9 (SCM435, Rp0.2 1100 MPa)"
+        },
+        {
+          "const": "a2-70",
+          "title": "A2-70 (SUS304, 450 MPa)"
+        },
+        {
+          "const": "a4-80",
+          "title": "A4-80 (SUS316, 600 MPa)"
+        },
+        {
+          "const": "brass",
+          "title": "Brass C3604"
+        },
+        {
+          "const": "titanium",
+          "title": "Titanium Gr5"
+        }
+      ],
+      "default": "auto"
+    },
+    "property_class_edit": {
+      "type": "string",
+      "title": "Property Class (Torque & Preload)",
+      "oneOf": [
+        {
+          "const": "keep",
+          "title": "Keep current"
+        },
+        {
+          "const": "auto",
+          "title": "Auto by Material / Head"
+        },
+        {
+          "const": "4.8",
+          "title": "4.8 (Rp0.2 340 MPa)"
+        },
+        {
+          "const": "8.8",
+          "title": "8.8 (Rp0.2 640 MPa)"
+        },
+        {
+          "const": "10.9",
+          "title": "10.9 (Rp0.2 940 MPa)"
+        },
+        {
+          "const": "12.9",
+          "title": "12.9 (SCM435, Rp0.2 1100 MPa)"
+        },
+        {
+          "const": "a2-70",
+          "title": "A2-70 (SUS304, 450 MPa)"
+        },
+        {
+          "const": "a4-80",
+          "title": "A4-80 (SUS316, 600 MPa)"
+        },
+        {
+          "const": "brass",
+          "title": "Brass C3604"
+        },
+        {
+          "const": "titanium",
+          "title": "Titanium Gr5"
+        }
+      ],
+      "default": "keep"
+    },
+    "base_material": {
+      "type": "string",
+      "title": "Base Material (Min Thread Engagement)",
+      "oneOf": [
+        {
+          "const": "steel",
+          "title": "Steel (min 1.0D)"
+        },
+        {
+          "const": "cast_iron",
+          "title": "Cast Iron (min 1.25D)"
+        },
+        {
+          "const": "aluminum",
+          "title": "Aluminum (min 1.6D)"
+        },
+        {
+          "const": "plastic",
+          "title": "Plastic / Resin (min 2.0D)"
+        }
+      ],
+      "default": "steel"
     }
   },
   "runtime": {
@@ -606,19 +795,19 @@
               "title": "Live Recommendation",
               "description": "Displays the auto-recommended fastener size, length, and counterbore spec in real time based on selected hole diameter and plate thickness.",
               "type": "string",
-              "maxLength": 200,
+              "maxLength": 260,
               "x-solidcraft-enabled-when": {
                 "not": {
                   "all": []
                 }
               },
-              "default": "Select a sketch circle/point, face center, circular hole, or edge",
+              "default": "Select a sketch circle/point, 3D vertex, face center, hole, or edge",
               "x-solidcraft-section": "1. Placement"
             },
             "hole_edges": {
               "$ref": "#/$defs/pick_geom",
-              "title": "1. Sketch Circle/Point · Face Center · Hole/Straight Edge",
-              "description": "Select a sketch circle/point, planar face (auto-snaps to Face Center with coordinate readout), cylindrical hole wall (auto open-mouth detection), hole edge, or straight edge (snaps to nearest end and aligns bolt axis along the edge)."
+              "title": "1. Sketch Circle/Point · 3D Vertex · Face Center · Hole/Edge",
+              "description": "Select a sketch circle/point, 3D body vertex (auto-detects top/largest incident seating face), planar face, cylindrical hole wall, hole edge, or straight edge."
             },
             "top_face": {
               "$ref": "#/$defs/pick_face",
@@ -634,7 +823,7 @@
             },
             "flip_hole_edges": {
               "$ref": "#/$defs/pick_geom",
-              "title": "4. Individually Flipped Holes/Points/Faces (Optional)",
+              "title": "4. Individually Flipped Holes/Vertices/Faces (Optional)",
               "description": "Click any hole, sketch point, face, or edge vertex from step 1 that faces the wrong way to flip only that fastener by 180 deg without duplicates."
             },
             "flip_direction": {
@@ -657,6 +846,111 @@
                 }
               ],
               "default": "center"
+            },
+            "auto_fill_same_holes": {
+              "type": "boolean",
+              "title": "Auto-fill all matching holes on body (inspect.holes)",
+              "default": false
+            },
+            "pattern_mode": {
+              "type": "string",
+              "title": "Sketchless Bolt Pattern (PCD / Grid)",
+              "oneOf": [
+                {
+                  "const": "none",
+                  "title": "Single / Selected Locations"
+                },
+                {
+                  "const": "pcd",
+                  "title": "Circular Bolt Circle (PCD)"
+                },
+                {
+                  "const": "grid",
+                  "title": "Rectangular X×Y Grid"
+                }
+              ],
+              "default": "none"
+            },
+            "pattern_count": {
+              "type": "integer",
+              "title": "PCD Bolt Count",
+              "x-solidcraft-visible-when": {
+                "field": "pattern_mode",
+                "eq": "pcd"
+              },
+              "minimum": 2,
+              "maximum": 64,
+              "default": 4
+            },
+            "pattern_pcd_mm": {
+              "type": "number",
+              "title": "Pitch Circle Diameter (PCD, mm)",
+              "x-solidcraft-visible-when": {
+                "field": "pattern_mode",
+                "eq": "pcd"
+              },
+              "minimum": 4,
+              "maximum": 2000,
+              "default": 60,
+              "unit": "mm"
+            },
+            "pattern_start_angle_deg": {
+              "type": "number",
+              "title": "PCD Start Angle (deg)",
+              "x-solidcraft-visible-when": {
+                "field": "pattern_mode",
+                "eq": "pcd"
+              },
+              "minimum": -360,
+              "maximum": 360,
+              "default": 0,
+              "unit": "deg"
+            },
+            "pattern_cols": {
+              "type": "integer",
+              "title": "Grid Columns (X)",
+              "x-solidcraft-visible-when": {
+                "field": "pattern_mode",
+                "eq": "grid"
+              },
+              "minimum": 1,
+              "maximum": 16,
+              "default": 2
+            },
+            "pattern_rows": {
+              "type": "integer",
+              "title": "Grid Rows (Y)",
+              "x-solidcraft-visible-when": {
+                "field": "pattern_mode",
+                "eq": "grid"
+              },
+              "minimum": 1,
+              "maximum": 16,
+              "default": 2
+            },
+            "pattern_pitch_x_mm": {
+              "type": "number",
+              "title": "Grid Pitch X (mm)",
+              "x-solidcraft-visible-when": {
+                "field": "pattern_mode",
+                "eq": "grid"
+              },
+              "minimum": 2,
+              "maximum": 1000,
+              "default": 30,
+              "unit": "mm"
+            },
+            "pattern_pitch_y_mm": {
+              "type": "number",
+              "title": "Grid Pitch Y (mm)",
+              "x-solidcraft-visible-when": {
+                "field": "pattern_mode",
+                "eq": "grid"
+              },
+              "minimum": 2,
+              "maximum": 1000,
+              "default": 30,
+              "unit": "mm"
             },
             "preset": {
               "type": "string",
@@ -798,10 +1092,49 @@
               "$ref": "#/$defs/thread_mode_make",
               "x-solidcraft-section": "3. Thread, Washers & Nut"
             },
+            "pitch_series": {
+              "$ref": "#/$defs/pitch_series_make"
+            },
+            "thread_hand": {
+              "type": "string",
+              "title": "Thread Hand",
+              "oneOf": [
+                {
+                  "const": "right",
+                  "title": "Right-Hand (Standard)"
+                },
+                {
+                  "const": "left",
+                  "title": "Left-Hand (LH)"
+                }
+              ],
+              "default": "right"
+            },
+            "thread_class": {
+              "type": "string",
+              "title": "ISO Thread Tolerance Class",
+              "oneOf": [
+                {
+                  "const": "6H",
+                  "title": "6H (Standard Internal)"
+                },
+                {
+                  "const": "6G",
+                  "title": "6G (Coated / Clearance)"
+                }
+              ],
+              "default": "6H"
+            },
+            "property_class": {
+              "$ref": "#/$defs/property_class_make"
+            },
+            "base_material": {
+              "$ref": "#/$defs/base_material"
+            },
             "finish": {
               "type": "string",
               "title": "Material / PBR Finish",
-              "description": "Assigns physical material density and Starter PBR appearance to created fasteners.",
+              "description": "Assigns SI engineering material (physical_card) and Starter PBR appearance.",
               "oneOf": [
                 {
                   "const": "auto",
@@ -842,7 +1175,8 @@
                   "low",
                   "ultralow",
                   "pan",
-                  "truss"
+                  "truss",
+                  "stud"
                 ]
               },
               "default": "none",
@@ -898,7 +1232,8 @@
                       "pan",
                       "truss",
                       "csk",
-                      "eyebolt"
+                      "eyebolt",
+                      "stud"
                     ]
                   }
                 ]
@@ -927,6 +1262,11 @@
                   "value": "plain_spring"
                 }
               ]
+            },
+            "auto_slot_large_washer": {
+              "type": "boolean",
+              "title": "Auto-upgrade to Large Plain Washer on Obround Slots",
+              "default": true
             },
             "nut_type": {
               "$ref": "#/$defs/nut_type_make",
@@ -1062,6 +1402,23 @@
                 }
               ]
             },
+            "cut_far_counterbore": {
+              "type": "boolean",
+              "title": "Cut Far-Side Counterbore (Recessed Nut Pocket)",
+              "x-solidcraft-visible-when": {
+                "all": [
+                  {
+                    "field": "assembly_type",
+                    "eq": "through"
+                  },
+                  {
+                    "field": "cut_holes",
+                    "eq": true
+                  }
+                ]
+              },
+              "default": false
+            },
             "cb_dia_extra": {
               "$ref": "#/$defs/cb_dia_extra_make"
             },
@@ -1111,6 +1468,29 @@
             },
             "share_instances": {
               "$ref": "#/$defs/share_instances_make"
+            },
+            "joint_mode": {
+              "type": "string",
+              "title": "Assembly Joint Auto-Bind",
+              "x-solidcraft-visible-when": {
+                "field": "use_component",
+                "eq": true
+              },
+              "oneOf": [
+                {
+                  "const": "auto",
+                  "title": "Auto Rigid Joint + Rigid Group"
+                },
+                {
+                  "const": "rigid",
+                  "title": "Force Rigid Joint"
+                },
+                {
+                  "const": "none",
+                  "title": "No Joints (Position Only)"
+                }
+              ],
+              "default": "auto"
             },
             "merge_set_body": {
               "$ref": "#/$defs/merge_set_body_make"
@@ -1191,7 +1571,8 @@
             "assembly_type",
             "head_type",
             "size"
-          ]
+          ],
+          "x-solidcraft-submit-label": "Place Fasteners"
         },
         "dialog_hook": true,
         "slots": [
@@ -1239,7 +1620,8 @@
                 "accept": [
                   "body",
                   "face",
-                  "edge"
+                  "edge",
+                  "vertex"
                 ]
               }
             },
@@ -1345,6 +1727,16 @@
                   "const": "eyebolt",
                   "title": "Eye Bolt (KS B 1033 / JIS B 1168, standard length)",
                   "x-solidcraft-icon": "icons/eyebolt.svg"
+                },
+                {
+                  "const": "dowel_pin",
+                  "title": "Dowel Pin (JIS B 1354)",
+                  "x-solidcraft-icon": "icons/dowel.svg"
+                },
+                {
+                  "const": "stud",
+                  "title": "Double-End Stud Bolt (JIS B 1173)",
+                  "x-solidcraft-icon": "icons/stud.svg"
                 }
               ],
               "default": "keep"
@@ -1506,6 +1898,18 @@
                   "title": "Nylon Lock Nut (DIN 985)"
                 },
                 {
+                  "const": "flange_nut",
+                  "title": "Hex Flange Nut (JIS B 1190)"
+                },
+                {
+                  "const": "cap_nut",
+                  "title": "Acorn Cap Nut (JIS B 1183)"
+                },
+                {
+                  "const": "double_nut",
+                  "title": "Double Lock Nut (JIS B 1181)"
+                },
+                {
                   "const": "none",
                   "title": "No Nut"
                 }
@@ -1543,10 +1947,16 @@
               ],
               "default": "keep"
             },
+            "pitch_series": {
+              "$ref": "#/$defs/pitch_series_edit"
+            },
+            "property_class": {
+              "$ref": "#/$defs/property_class_edit"
+            },
             "finish": {
               "type": "string",
               "title": "Material / PBR Finish",
-              "description": "Assigns physical material density and Starter PBR appearance to created fasteners.",
+              "description": "Assigns SI engineering material (physical_card) and Starter PBR appearance.",
               "oneOf": [
                 {
                   "const": "keep",
@@ -1635,7 +2045,8 @@
           },
           "required": [
             "selection"
-          ]
+          ],
+          "x-solidcraft-submit-label": "Apply Fastener Edit"
         },
         "dialog_hook": true,
         "slots": [
@@ -1648,6 +2059,362 @@
             "kind": "ribbon",
             "name": "Model",
             "label": "Edit Fasteners (IFX)",
+            "model_group": false
+          }
+        ]
+      },
+      {
+        "name": "delete-fastener",
+        "effect": "edit",
+        "input_schema": {
+          "type": "object",
+          "title": "Delete Fasteners (IFX)",
+          "x-solidcraft-icon": "icons/delete_ifx.svg",
+          "x-solidcraft-submit-label": "Delete Fasteners",
+          "x-solidcraft-field-order": "declared",
+          "properties": {
+            "selection": {
+              "type": "array",
+              "title": "Select IFX Fasteners to Delete",
+              "description": "Click any bolt, washer, or nut in a fastener set. Leave empty when Delete Scope is All.",
+              "x-solidcraft-selection": {
+                "version": 1,
+                "accept": [
+                  "body",
+                  "face",
+                  "edge",
+                  "vertex"
+                ]
+              }
+            },
+            "delete_scope": {
+              "type": "string",
+              "title": "Delete Scope",
+              "oneOf": [
+                {
+                  "const": "selected",
+                  "title": "Selected Fastener Set(s)"
+                },
+                {
+                  "const": "same_spec",
+                  "title": "All Instances of Same Spec"
+                },
+                {
+                  "const": "all",
+                  "title": "All IFX Fasteners in Design"
+                }
+              ],
+              "default": "selected"
+            },
+            "delete_associated_holes": {
+              "type": "boolean",
+              "title": "Also delete associated IFX cut holes",
+              "default": false
+            }
+          }
+        },
+        "slots": [
+          {
+            "kind": "menu",
+            "name": "Plugins",
+            "label": "Delete Fasteners (IFX)"
+          },
+          {
+            "kind": "ribbon",
+            "name": "Model",
+            "label": "Delete Fasteners (IFX)",
+            "model_group": false
+          }
+        ]
+      },
+      {
+        "name": "check-fasteners",
+        "effect": "edit",
+        "input_schema": {
+          "type": "object",
+          "title": "Fastener DFM Audit (IFX)",
+          "x-solidcraft-icon": "icons/check_ifx.svg",
+          "x-solidcraft-submit-label": "Run DFM Audit",
+          "x-solidcraft-field-order": "declared",
+          "properties": {
+            "base_material": {
+              "$ref": "#/$defs/base_material"
+            },
+            "check_socket_reach": {
+              "type": "boolean",
+              "title": "Check Wrench / Socket Tool Clearance",
+              "default": true
+            },
+            "socket_reach_length_mm": {
+              "type": "number",
+              "title": "Socket Wrench Clearance Length (mm)",
+              "x-solidcraft-visible-when": {
+                "field": "check_socket_reach",
+                "eq": true
+              },
+              "minimum": 10,
+              "maximum": 300,
+              "default": 40,
+              "unit": "mm"
+            },
+            "max_orphan_count": {
+              "type": "integer",
+              "title": "SKU Rationalization Max Orphan Count",
+              "minimum": 1,
+              "maximum": 20,
+              "default": 2
+            },
+            "max_extension_mm": {
+              "type": "number",
+              "title": "Max Length Extension for SKU Consolidation (mm)",
+              "minimum": 1,
+              "maximum": 25,
+              "default": 5,
+              "unit": "mm"
+            },
+            "apply_rationalization": {
+              "type": "boolean",
+              "title": "Auto-apply safe SKU consolidations",
+              "default": false
+            },
+            "highlight_issues": {
+              "type": "boolean",
+              "title": "Highlight clashes & blocked fasteners in 3D",
+              "default": true
+            }
+          }
+        },
+        "slots": [
+          {
+            "kind": "menu",
+            "name": "Plugins",
+            "label": "Fastener DFM Audit (IFX)"
+          },
+          {
+            "kind": "ribbon",
+            "name": "Model",
+            "label": "Fastener DFM Audit (IFX)",
+            "model_group": false
+          }
+        ]
+      },
+      {
+        "name": "place-sheet-hardware",
+        "effect": "edit",
+        "input_schema": {
+          "type": "object",
+          "title": "Sheet Metal PEM Hardware (IFX)",
+          "x-solidcraft-icon": "icons/pem.svg",
+          "x-solidcraft-submit-label": "Place PEM Hardware",
+          "x-solidcraft-field-order": "declared",
+          "properties": {
+            "selection": {
+              "$ref": "#/$defs/pick_geom",
+              "title": "1. Sheet Face / Point / Hole / Vertex"
+            },
+            "hardware_kind": {
+              "type": "string",
+              "title": "PEM Hardware Kind",
+              "oneOf": [
+                {
+                  "const": "nut",
+                  "title": "Clinch Nut (PEM S/CLS)"
+                },
+                {
+                  "const": "flush_nut",
+                  "title": "Flush Nut (PEM F)"
+                },
+                {
+                  "const": "stud",
+                  "title": "Clinch Stud (PEM FH)"
+                },
+                {
+                  "const": "standoff",
+                  "title": "Clinch Standoff (PEM SO)"
+                }
+              ],
+              "default": "nut"
+            },
+            "thread": {
+              "type": "string",
+              "title": "Thread Size",
+              "oneOf": [
+                {
+                  "const": "M2",
+                  "title": "M2"
+                },
+                {
+                  "const": "M2.5",
+                  "title": "M2.5"
+                },
+                {
+                  "const": "M3",
+                  "title": "M3"
+                },
+                {
+                  "const": "M4",
+                  "title": "M4"
+                },
+                {
+                  "const": "M5",
+                  "title": "M5"
+                },
+                {
+                  "const": "M6",
+                  "title": "M6"
+                },
+                {
+                  "const": "M8",
+                  "title": "M8"
+                },
+                {
+                  "const": "M10",
+                  "title": "M10"
+                }
+              ],
+              "default": "M4"
+            },
+            "length": {
+              "type": "number",
+              "title": "Stud / Standoff Length (mm)",
+              "x-solidcraft-visible-when": {
+                "field": "hardware_kind",
+                "in": [
+                  "stud",
+                  "standoff"
+                ]
+              },
+              "minimum": 3,
+              "maximum": 60,
+              "default": 12,
+              "unit": "mm"
+            },
+            "flip": {
+              "type": "boolean",
+              "title": "Flip Press-In Side",
+              "default": false
+            },
+            "auto_recognize_sheet": {
+              "type": "boolean",
+              "title": "Auto-convert solid plate to Sheet Metal",
+              "default": true
+            },
+            "pattern_mode": {
+              "type": "string",
+              "title": "Sketchless Bolt Pattern (PCD / Grid)",
+              "oneOf": [
+                {
+                  "const": "none",
+                  "title": "Single / Selected Locations"
+                },
+                {
+                  "const": "pcd",
+                  "title": "Circular Bolt Circle (PCD)"
+                },
+                {
+                  "const": "grid",
+                  "title": "Rectangular X×Y Grid"
+                }
+              ],
+              "default": "none"
+            },
+            "pattern_count": {
+              "type": "integer",
+              "title": "PCD Bolt Count",
+              "x-solidcraft-visible-when": {
+                "field": "pattern_mode",
+                "eq": "pcd"
+              },
+              "minimum": 2,
+              "maximum": 64,
+              "default": 4
+            },
+            "pattern_pcd_mm": {
+              "type": "number",
+              "title": "Pitch Circle Diameter (PCD, mm)",
+              "x-solidcraft-visible-when": {
+                "field": "pattern_mode",
+                "eq": "pcd"
+              },
+              "minimum": 4,
+              "maximum": 2000,
+              "default": 60,
+              "unit": "mm"
+            },
+            "pattern_start_angle_deg": {
+              "type": "number",
+              "title": "PCD Start Angle (deg)",
+              "x-solidcraft-visible-when": {
+                "field": "pattern_mode",
+                "eq": "pcd"
+              },
+              "minimum": -360,
+              "maximum": 360,
+              "default": 0,
+              "unit": "deg"
+            },
+            "pattern_cols": {
+              "type": "integer",
+              "title": "Grid Columns (X)",
+              "x-solidcraft-visible-when": {
+                "field": "pattern_mode",
+                "eq": "grid"
+              },
+              "minimum": 1,
+              "maximum": 16,
+              "default": 2
+            },
+            "pattern_rows": {
+              "type": "integer",
+              "title": "Grid Rows (Y)",
+              "x-solidcraft-visible-when": {
+                "field": "pattern_mode",
+                "eq": "grid"
+              },
+              "minimum": 1,
+              "maximum": 16,
+              "default": 2
+            },
+            "pattern_pitch_x_mm": {
+              "type": "number",
+              "title": "Grid Pitch X (mm)",
+              "x-solidcraft-visible-when": {
+                "field": "pattern_mode",
+                "eq": "grid"
+              },
+              "minimum": 2,
+              "maximum": 1000,
+              "default": 30,
+              "unit": "mm"
+            },
+            "pattern_pitch_y_mm": {
+              "type": "number",
+              "title": "Grid Pitch Y (mm)",
+              "x-solidcraft-visible-when": {
+                "field": "pattern_mode",
+                "eq": "grid"
+              },
+              "minimum": 2,
+              "maximum": 1000,
+              "default": 30,
+              "unit": "mm"
+            }
+          },
+          "required": [
+            "hardware_kind",
+            "thread"
+          ]
+        },
+        "slots": [
+          {
+            "kind": "menu",
+            "name": "Plugins",
+            "label": "Sheet Metal PEM Hardware (IFX)"
+          },
+          {
+            "kind": "ribbon",
+            "name": "Model",
+            "label": "Sheet Metal PEM Hardware (IFX)",
             "model_group": false
           }
         ]
@@ -2079,7 +2846,8 @@
           "required": [
             "slot",
             "action"
-          ]
+          ],
+          "x-solidcraft-submit-label": "Run Preset Action"
         },
         "dialog_hook": true,
         "slots": [
@@ -2105,6 +2873,34 @@
           "type": "object",
           "title": "Refresh Fastener BOM",
           "description": "Reads active assembly fasteners and updates the KS/JIS Fastener BOM panel.",
+          "properties": {}
+        }
+      },
+      {
+        "name": "select-bom-row",
+        "kind": "command",
+        "effect": "edit",
+        "slots": [],
+        "input_schema": {
+          "type": "object",
+          "title": "Select BOM Row in 3D",
+          "properties": {
+            "row": {
+              "type": "string",
+              "title": "Row ID",
+              "default": "ifx-row-0"
+            }
+          }
+        }
+      },
+      {
+        "name": "open-edit-selected",
+        "kind": "command",
+        "effect": "read",
+        "slots": [],
+        "input_schema": {
+          "type": "object",
+          "title": "Open Edit Dialog for Selected BOM Row",
           "properties": {}
         }
       }
@@ -2157,7 +2953,21 @@
       "solid.hole",
       "material.assign",
       "appearance.assign",
-      "component.properties"
+      "component.properties",
+      "material.create",
+      "inspect.holes",
+      "inspect.hole_stacks",
+      "inspect.socket_reach",
+      "inspect.interference",
+      "inspect.fastener_rationalize",
+      "sheet.hardware",
+      "sheet.recognize",
+      "joint.as_built",
+      "joint.rigid_group",
+      "storage.get",
+      "storage.set",
+      "storage.patch",
+      "timeline.delete"
     ],
     "limits": {
       "fuel": 50000000000,
@@ -2181,7 +2991,8 @@
       {
         "entry": "refresh-bom",
         "on": [
-          "design.changed"
+          "design.changed",
+          "design.links_changed"
         ]
       }
     ],
@@ -2209,10 +3020,14 @@
         "entries": [
           "make-fastener",
           "edit-fastener",
+          "delete-fastener",
+          "check-fasteners",
+          "place-sheet-hardware",
           "manage-presets"
         ]
       }
-    ]
+    ],
+    "data_format": 1
   },
   "updates": {
     "github": "nihaou/ks-jis-ifx"

@@ -3,7 +3,10 @@
 use crate::craft::plugin::log::{self, Level};
 use crate::craft::plugin::types::PluginError;
 use serde_json::{json, Value};
-use crate::specs::{FastenerSpec, find_fastener, snap_std_length, std_thread_length};
+use crate::specs::{
+    FastenerSpec, cap_nut_dims, effective_pitch, find_fastener, flange_nut_dims, large_washer_dims,
+    snap_std_length, std_thread_length, thread_designation_str,
+};
 use crate::geom::{Axis, build_pose_matrix_3x4_flat, build_pose_matrix_3x4_rows, build_pose_matrix_row_major, coord_tag, extract_pose_from_matrix_value, parse_u64_path, span_1d};
 use crate::{FastenerRecord, invalid_input, run_cmd, run_named_cmd, run_new_body_direct};
 
@@ -588,6 +591,9 @@ pub(crate) fn nut_height(nut_type: &str, spec: &FastenerSpec) -> f64 {
         "type1" => spec.nut1_m,
         "type3" => spec.nut3_m,
         "nyloc" => spec.nyloc_h,
+        "flange_nut" => flange_nut_dims(spec).1,
+        "cap_nut" => cap_nut_dims(spec).2,
+        "double_nut" => spec.nut3_m + spec.nut1_m,
         _ => 0.0,
     }
 }
@@ -605,12 +611,120 @@ pub(crate) fn make_nut_body(
     uid_label: &str,
 ) -> Result<String, PluginError> {
     let (mn, total_h) = span_1d(a0, a1);
+    let collar_is_max = a1 >= a0;
+
+    // 더블 너트(3종 잼너트 + 1종 육각너트 풀림방지 적층)
+    if nut_type == "double_nut" {
+        let j_h = spec.nut3_m.min(total_h * 0.45);
+        let (j_a0, j_a1, m_a0, m_a1) = if collar_is_max {
+            (a0, a0 + j_h, a0 + j_h - 0.05, a1)
+        } else {
+            (a0 - j_h, a0, a1, a0 - j_h + 0.05)
+        };
+        let actual_body = make_hex_axis(axis, pos, j_a0, j_a1, spec.nut_s, "new", Some(body_name), None, &format!("{uid_label} JamHex"))?
+            .unwrap_or_else(|| body_name.to_string());
+        let _ = make_hex_axis(axis, pos, m_a0, m_a1, spec.nut_s, "join", None, Some(&actual_body), &format!("{uid_label} MainHex"))?;
+        if include_chamfer && axis == Axis::Z {
+            let (j_min, j_len) = span_1d(j_a0, j_a1);
+            let (m_min, m_len) = span_1d(m_a0, m_a1);
+            apply_hex_chamfer_z(&actual_body, pos, j_min, j_len * 0.35, spec.nut_s, false, &format!("{uid_label} JamBot"));
+            apply_hex_chamfer_z(&actual_body, pos, m_min + m_len, m_len * 0.35, spec.nut_s, true, &format!("{uid_label} MainTop"));
+        }
+        let _ = make_cyl_axis(
+            axis,
+            pos,
+            mn - 1.0,
+            mn + total_h + 1.0,
+            spec.tap_drill,
+            "cut",
+            None,
+            Some(std::slice::from_ref(&actual_body)),
+            &format!("{uid_label} NutBore"),
+        )?;
+        return Ok(actual_body);
+    }
+
+    // JIS B 1190 육각 플랜지 너트
+    if nut_type == "flange_nut" {
+        let (flg_s, _, flg_dc, flg_c) = flange_nut_dims(spec);
+        let actual_body = make_hex_axis(axis, pos, a0, a1, flg_s, "new", Some(body_name), None, &format!("{uid_label} FlgNutHex"))?
+            .unwrap_or_else(|| body_name.to_string());
+        let (fl_a0, fl_a1, cone_a0, cone_a1) = if collar_is_max {
+            (a0, a0 + flg_c, a0 + flg_c - 0.05, a0 + flg_c + (total_h * 0.32).max(0.5))
+        } else {
+            (a0 - flg_c, a0, a0 - flg_c - (total_h * 0.32).max(0.5), a0 - flg_c + 0.05)
+        };
+        let target = [actual_body.clone()];
+        let _ = make_cyl_axis(axis, pos, fl_a0, fl_a1, flg_dc, "join", None, Some(&target), &format!("{uid_label} NutFlange"))?;
+        let (r_min, r_max) = if collar_is_max {
+            (flg_dc * 0.5, flg_s * 0.5)
+        } else {
+            (flg_s * 0.5, flg_dc * 0.5)
+        };
+        let _ = make_cone_axis(axis, pos, cone_a0, cone_a1, r_min, r_max, "join", &target, &format!("{uid_label} NutFlangeCone"));
+        if include_chamfer && axis == Axis::Z {
+            let (h_min, h_len) = span_1d(a0, a1);
+            if collar_is_max {
+                apply_hex_chamfer_z(&actual_body, pos, h_min + h_len, h_len * 0.32, flg_s, true, &format!("{uid_label} FlgNutTop"));
+            } else {
+                apply_hex_chamfer_z(&actual_body, pos, h_min, h_len * 0.32, flg_s, false, &format!("{uid_label} FlgNutBot"));
+            }
+        }
+        let _ = make_cyl_axis(
+            axis,
+            pos,
+            mn - 1.0,
+            mn + total_h + 1.0,
+            spec.tap_drill,
+            "cut",
+            None,
+            Some(&target),
+            &format!("{uid_label} NutBore"),
+        )?;
+        return Ok(actual_body);
+    }
+
+    // JIS B 1183 캡 너트 (도토리 너트 / Acorn Cap Nut — 블라인드 내경 + 구형 돔)
+    if nut_type == "cap_nut" {
+        let (nut_s, m_hex, _) = cap_nut_dims(spec);
+        let hex_h = m_hex.min(total_h * 0.65);
+        let dome_h = (total_h - hex_h).max(1.0);
+        let (hex_a0, hex_a1, dome_base, dome_tip) = if collar_is_max {
+            (a0, a0 + hex_h, a0 + hex_h, a1)
+        } else {
+            (a0 - hex_h, a0, a0 - hex_h, a1)
+        };
+        let actual_body = make_hex_axis(axis, pos, hex_a0, hex_a1, nut_s, "new", Some(body_name), None, &format!("{uid_label} CapHex"))?
+            .unwrap_or_else(|| body_name.to_string());
+        let dome_d = nut_s * 0.96;
+        let dir_s = if collar_is_max { -1.0 } else { 1.0 };
+        let _ = make_domed_head(axis, pos, dome_base, dome_tip, dir_s, dome_d, dome_h, 0.20, &actual_body, &format!("{uid_label} Cap"));
+        // 블라인드 암나사(돔 벽두께 확보)
+        let bore_depth = (total_h - (spec.d * 0.25).clamp(1.2, 4.0)).max(hex_h * 0.85);
+        let (b0, b1) = if collar_is_max {
+            (a0 - 1.0, a0 + bore_depth)
+        } else {
+            (a0 - bore_depth, a0 + 1.0)
+        };
+        let _ = make_cyl_axis(
+            axis,
+            pos,
+            b0,
+            b1,
+            spec.tap_drill,
+            "cut",
+            None,
+            Some(std::slice::from_ref(&actual_body)),
+            &format!("{uid_label} CapBore"),
+        )?;
+        return Ok(actual_body);
+    }
+
     let hex_h = if nut_type == "nyloc" {
         spec.nut1_m.min(total_h * 0.72)
     } else {
         total_h
     };
-    let collar_is_max = a1 >= a0;
     let (hex_a0, hex_a1, collar_span) = if nut_type == "nyloc" {
         if collar_is_max {
             (a0, a0 + hex_h, Some((a0 + hex_h - 0.1, a1)))
@@ -687,7 +801,7 @@ pub(crate) fn make_nut_body(
 }
 
 pub(crate) fn effective_top_washer_mode<'a>(head_type: &str, top_washer: &'a str) -> &'a str {
-    if matches!(head_type, "csk" | "flange" | "set_screw" | "eyebolt") {
+    if matches!(head_type, "csk" | "flange" | "set_screw" | "eyebolt" | "dowel_pin") {
         "none"
     } else {
         top_washer
@@ -699,7 +813,7 @@ pub(crate) fn effective_bottom_washer_mode<'a>(
     head_type: &str,
     bottom_washer: &'a str,
 ) -> &'a str {
-    if assembly_type == "through" && head_type != "set_screw" {
+    if assembly_type == "through" && !matches!(head_type, "set_screw" | "dowel_pin") {
         bottom_washer
     } else {
         "none"
@@ -712,7 +826,7 @@ pub(crate) fn bolt_seat_axial_offset(
     top_washer_mode: &str,
     spec: &FastenerSpec,
 ) -> f64 {
-    if matches!(head_type, "csk" | "set_screw" | "eyebolt") {
+    if matches!(head_type, "csk" | "set_screw" | "eyebolt" | "dowel_pin") {
         0.0
     } else {
         cb_recess - washer_stack_thickness(top_washer_mode, spec)
@@ -739,10 +853,13 @@ pub(crate) fn apply_flip_uv(pos: [f64; 3], axis: Axis, flip_u: bool, flip_v: boo
 }
 
 pub(crate) fn washer_stack_thickness(mode: &str, spec: &FastenerSpec) -> f64 {
+    let (_, _, lpw_t) = large_washer_dims(spec);
     match mode {
         "plain" => spec.pw_t,
+        "large_plain" => lpw_t,
         "spring" => spec.sw_t,
         "plain_spring" => spec.pw_t + spec.sw_t,
+        "large_plain_spring" => lpw_t + spec.sw_t,
         _ => 0.0,
     }
 }
@@ -1364,14 +1481,23 @@ pub(crate) fn build_fastener_solids(
 
     let is_set_screw = rec.head_type == "set_screw";
     let is_eyebolt = rec.head_type == "eyebolt";
+    let is_dowel_pin = rec.head_type == "dowel_pin";
+    let is_stud = rec.head_type == "stud";
     let ring_rot_90 = rec.eye_ring_rot == "90";
 
     let top_w_mode = effective_top_washer_mode(&rec.head_type, &rec.top_washer);
     let bot_w_mode = effective_bottom_washer_mode(&rec.assembly_type, &rec.head_type, &rec.bottom_washer);
-    let nut_t = if rec.assembly_type == "through" && !is_set_screw {
+    let nut_t = if rec.assembly_type == "through" && !is_set_screw && !is_dowel_pin {
         nut_height(&rec.nut_type, spec)
     } else {
         0.0
+    };
+    let eff_pitch = effective_pitch(spec, &rec.pitch_series);
+    let (_, _, lpw_t) = large_washer_dims(spec);
+    let top_plain_t = if matches!(top_w_mode, "large_plain" | "large_plain_spring") {
+        lpw_t
+    } else {
+        spec.pw_t
     };
 
     let ctag = coord_tag(pos);
@@ -1386,15 +1512,27 @@ pub(crate) fn build_fastener_solids(
     };
 
     let s_pw_top = rec.cb_recess;
-    let s_sw_top = if top_w_mode == "plain" || top_w_mode == "plain_spring" {
-        s_pw_top - spec.pw_t
+    let s_sw_top = if matches!(top_w_mode, "plain" | "plain_spring" | "large_plain" | "large_plain_spring") {
+        s_pw_top - top_plain_t
     } else {
         s_pw_top
     };
-    let s_head_seat = if top_w_mode == "spring" || top_w_mode == "plain_spring" {
+    let s_head_seat = if matches!(top_w_mode, "spring" | "plain_spring" | "large_plain_spring") {
         s_sw_top - spec.sw_t
     } else {
         s_sw_top
+    };
+
+    let stud_top_nut_h = if is_stud {
+        let nt = if rec.nut_type != "none" { nut_height(&rec.nut_type, spec) } else { spec.nut1_m };
+        nt.max(spec.nut1_m)
+    } else {
+        0.0
+    };
+    let stud_top_ext = if is_stud {
+        stud_top_nut_h + 2.0 * eff_pitch
+    } else {
+        0.0
     };
 
     let bolt_body_base = format!("{body_prefix}_{}", rec.head_type);
@@ -1405,22 +1543,38 @@ pub(crate) fn build_fastener_solids(
     };
     let s_shank_start = if rec.head_type == "csk" {
         spec.csk_k
-    } else if is_set_screw || is_eyebolt {
+    } else if is_set_screw || is_eyebolt || is_dowel_pin {
         0.0
+    } else if is_stud {
+        s_head_seat - stud_top_ext
     } else {
         s_head_seat
     };
-    let s_shank_end = s_shank_start + shank_len;
+    let s_shank_end = if is_stud {
+        s_head_seat + shank_len
+    } else {
+        s_shank_start + shank_len
+    };
 
     let tip_ch = if !is_eyebolt && rec.include_chamfer {
-        let c = (spec.pitch * 0.65).min(shank_len * 0.18).max(0.35);
+        let c = if is_dowel_pin {
+            (spec.d * 0.14).clamp(0.4, 2.5)
+        } else {
+            (eff_pitch * 0.65).min(shank_len * 0.18).max(0.35)
+        };
         if shank_len > c + 1.0 { c } else { 0.0 }
     } else {
         0.0
     };
-    let set_top_ch = if is_set_screw && rec.include_chamfer {
-        let radial_margin = ((spec.d - spec.set_s * 1.155) * 0.35).max(0.0);
-        let c = (spec.pitch * 0.4).min(radial_margin).min(0.8);
+    let set_top_ch = if (is_set_screw || is_dowel_pin || is_stud) && rec.include_chamfer {
+        let c = if is_dowel_pin {
+            (spec.d * 0.14).clamp(0.4, 2.5)
+        } else if is_stud {
+            (eff_pitch * 0.65).clamp(0.35, 2.0)
+        } else {
+            let radial_margin = ((spec.d - spec.set_s * 1.155) * 0.35).max(0.0);
+            (eff_pitch * 0.4).min(radial_margin).min(0.8)
+        };
         if c >= 0.15 && shank_len > tip_ch + c + 1.0 { c } else { 0.0 }
     } else {
         0.0
@@ -1595,14 +1749,15 @@ pub(crate) fn build_fastener_solids(
                 let drv = if rec.drive_type == "slotted" { "slotted" } else { "hex_socket" };
                 cut_drive_recess(axis, pos, a_at(0.0), dir_sign, spec.d, spec.set_t.min(shank_len * 0.45), drv, spec, spec.set_s, &bb, &u)?;
             }
+            "dowel_pin" | "stud" => {}
             other => return Err(invalid_input("head_type", tr!(format!("알 수 없는 볼트 종류: {other}"), format!("Unknown bolt/screw type: {other}")))),
         }
         (bb, u)
     };
 
-    // 나사산 적용 (SolidCraft 공식 threads.md 규격: designation + extent 우선, 구버전 pitch 폴백)
-    if rec.thread_mode != "none" {
-        let is_full_thread = rec.thread_mode == "full" || is_set_screw || is_eyebolt;
+    // 나사산 적용 (SolidCraft v0.71.0 규격: 보통/세목 나사 + 왼나사 hand 지원)
+    if rec.thread_mode != "none" && !is_dowel_pin {
+        let is_full_thread = rec.thread_mode == "full" || is_set_screw || is_eyebolt || is_stud;
         let cyl_len = (s_thread_cyl_end - s_cyl_start).max(1.0);
         let t_len = if is_full_thread {
             cyl_len
@@ -1617,25 +1772,36 @@ pub(crate) fn build_fastener_solids(
         };
         let thread_feat = format!("{uid} Thread");
         let face_sel = json!([{ "body": bolt_body, "point": face_pt }]);
+        let desig = thread_designation_str(spec, &rec.pitch_series);
+        let series = if rec.pitch_series.eq_ignore_ascii_case("fine") && desig.contains('x') {
+            "iso_metric_fine"
+        } else {
+            "iso_metric_coarse"
+        };
+        let hand_str = if rec.thread_hand.eq_ignore_ascii_case("left") { "left" } else { "right" };
         let build_thread_payload = |modeled: bool| {
-            if is_full_thread || t_len >= cyl_len - 0.5 {
+            let mut pl = if is_full_thread || t_len >= cyl_len - 0.5 {
                 json!({
                     "faces": face_sel,
-                    "series": "iso_metric_coarse",
-                    "designation": spec.name,
+                    "series": series,
+                    "designation": desig,
                     "extent": "full",
                     "modeled": modeled
                 })
             } else {
                 json!({
                     "faces": face_sel,
-                    "series": "iso_metric_coarse",
-                    "designation": spec.name,
+                    "series": series,
+                    "designation": desig,
                     "extent": "length",
                     "length": t_len,
                     "modeled": modeled
                 })
+            };
+            if hand_str == "left" {
+                pl["hand"] = json!("left");
             }
+            pl
         };
         if run_named_cmd("solid.thread", build_thread_payload(true), &thread_feat).is_err() {
             if let Err(e) = run_named_cmd("solid.thread", build_thread_payload(false), &thread_feat) {
@@ -1650,41 +1816,62 @@ pub(crate) fn build_fastener_solids(
         }
     }
 
-    // 상단 와셔
+    // 상단 와셔 (+ 스터드볼트 상단 체결 너트)
     let mut top_washer_bodies: Vec<String> = Vec::new();
     let mut bot_washer_bodies: Vec<String> = Vec::new();
     let mut nut_body_opt: Option<String> = None;
     let ov = if rec.merge_set_body { 0.03 } else { 0.0 };
 
-    if top_w_mode == "plain" || top_w_mode == "plain_spring" {
+    if matches!(top_w_mode, "plain" | "plain_spring" | "large_plain" | "large_plain_spring") {
+        let is_lg = matches!(top_w_mode, "large_plain" | "large_plain_spring");
+        let (wid, wod, wt) = if is_lg {
+            large_washer_dims(spec)
+        } else {
+            (spec.pw_id, spec.pw_od, spec.pw_t)
+        };
         let b = make_washer_body(
-            axis, pos, a_at(s_pw_top), a_at(s_pw_top - spec.pw_t - ov),
-            spec.pw_id, spec.pw_od, &format!("{body_prefix}_PW_Top"), &format!("{uid} PWTop"),
+            axis, pos, a_at(s_pw_top), a_at(s_pw_top - wt - ov),
+            wid, wod, &format!("{body_prefix}_{}_Top", if is_lg { "LPW" } else { "PW" }), &format!("{uid} PWTop"),
         )?;
         top_washer_bodies.push(b);
     }
-    if top_w_mode == "spring" || top_w_mode == "plain_spring" {
+    if matches!(top_w_mode, "spring" | "plain_spring" | "large_plain_spring") {
         let b = make_spring_washer_body(
             axis, pos, a_at(s_sw_top), a_at(s_sw_top - spec.sw_t - ov),
             spec.sw_id, spec.sw_od, &format!("{body_prefix}_SW_Top"), &format!("{uid} SWTop"),
         )?;
         top_washer_bodies.push(b);
     }
+    if is_stud && stud_top_nut_h > 0.1 {
+        let top_nt = if rec.nut_type != "none" { rec.nut_type.as_str() } else { "type1" };
+        let nb = make_nut_body(
+            axis, pos, a_at(s_head_seat), a_at(s_head_seat - stud_top_nut_h),
+            spec, top_nt, rec.include_chamfer,
+            &format!("{body_prefix}_TopNut_{top_nt}"), &format!("{uid} TopNut"),
+        )?;
+        top_washer_bodies.push(nb);
+    }
 
     // 하단 와셔 및 너트
-    if rec.assembly_type == "through" && !is_set_screw {
+    if rec.assembly_type == "through" && !is_set_screw && !is_dowel_pin {
         let mut s_bot = rec.grip_t;
-        if bot_w_mode == "plain" || bot_w_mode == "plain_spring" {
+        if matches!(bot_w_mode, "plain" | "plain_spring" | "large_plain" | "large_plain_spring") {
+            let is_lg = matches!(bot_w_mode, "large_plain" | "large_plain_spring");
+            let (wid, wod, wt) = if is_lg {
+                large_washer_dims(spec)
+            } else {
+                (spec.pw_id, spec.pw_od, spec.pw_t)
+            };
             let s0 = s_bot;
-            let s1 = s_bot + spec.pw_t;
+            let s1 = s_bot + wt;
             let b = make_washer_body(
                 axis, pos, a_at(s0), a_at(s1 + ov),
-                spec.pw_id, spec.pw_od, &format!("{body_prefix}_PW_Bot"), &format!("{uid} PWBot"),
+                wid, wod, &format!("{body_prefix}_{}_Bot", if is_lg { "LPW" } else { "PW" }), &format!("{uid} PWBot"),
             )?;
             bot_washer_bodies.push(b);
             s_bot = s1;
         }
-        if bot_w_mode == "spring" || bot_w_mode == "plain_spring" {
+        if matches!(bot_w_mode, "spring" | "plain_spring" | "large_plain_spring") {
             let s0 = s_bot;
             let s1 = s_bot + spec.sw_t;
             let b = make_spring_washer_body(
@@ -1763,9 +1950,142 @@ pub(crate) fn apply_fastener_finish(bodies: &[String], head_type: &str, finish: 
     if bodies.is_empty() {
         return;
     }
-    let (mat, app) = resolve_finish_material_appearance(head_type, finish);
-    let _ = run_cmd("material.assign", json!({ "material": mat, "bodies": bodies }));
+    let (mat_fallback, app) = resolve_finish_material_appearance(head_type, finish);
+    // SolidCraft v0.70+ SI 공학 물성 카드(physical_card) 재질 생성/배정 (미지원 호스트에서는 기본 재질 폴백)
+    let (card_name, density, e_pa, nu, color, desig) = match finish {
+        "scm435_black" => ("SCM435 (12.9)", 7.85, 210.0e9, 0.29, "#2E3338", "JIS G 4053 SCM435 (12.9)"),
+        "steel_zinc" => ("Carbon Steel (8.8)", 7.85, 205.0e9, 0.29, "#C5CCD3", "KS D 3503 / ISO 898-1 8.8"),
+        "sus304" => ("SUS304 (A2-70)", 7.93, 193.0e9, 0.29, "#D8DDE2", "JIS G 4303 SUS304 (A2-70)"),
+        "brass" => ("Brass (C3604)", 8.50, 100.0e9, 0.34, "#D4AF37", "JIS H 3250 C3604"),
+        "titanium" => ("Ti-6Al-4V (Gr5)", 4.43, 114.0e9, 0.34, "#8E969E", "ASTM B348 Ti-6Al-4V"),
+        _ => match head_type {
+            "socket" | "low" | "ultralow" | "set_screw" | "spring" | "dowel_pin" => {
+                ("SCM435 (12.9)", 7.85, 210.0e9, 0.29, "#363C42", "JIS G 4053 SCM435 (12.9)")
+            }
+            _ => ("SUS304 (A2-70)", 7.93, 193.0e9, 0.29, "#D8DDE2", "JIS G 4303 SUS304 (A2-70)"),
+        },
+    };
+    let card = json!({
+        "schema_version": 1,
+        "designation": desig,
+        "family": "metal",
+        "sources": [{
+            "id": "ks_jis_ref",
+            "kind": "public_reference",
+            "title": "KS / JIS Fastener Engineering Reference"
+        }],
+        "properties": [
+            { "source_id": "ks_jis_ref", "data": { "kind": "density", "kg_m3": density * 1000.0 } },
+            { "source_id": "ks_jis_ref", "data": { "kind": "elasticity", "model": { "symmetry": "isotropic", "young_modulus_pa": e_pa, "poisson_ratio": nu } } }
+        ]
+    });
+    let _ = run_cmd(
+        "material.create",
+        json!({
+            "name": card_name,
+            "density_g_cm3": density,
+            "color": color,
+            "pbr": { "metallic": 0.90, "roughness": 0.32, "dielectric_ior": 1.50 },
+            "physical_card": card
+        }),
+    );
+    if run_cmd("material.assign", json!({ "material": card_name, "bodies": bodies })).is_err() {
+        let _ = run_cmd("material.assign", json!({ "material": mat_fallback, "bodies": bodies }));
+    }
     let _ = run_cmd("appearance.assign", json!({ "appearance": app, "bodies": bodies }));
+}
+
+/// 대상 바디명이 속한 어셈블리 occurrence ID(루트 바디이면 0)를 찾습니다.
+pub(crate) fn find_occurrence_for_body(body_name: &str, comps: &[Value]) -> u64 {
+    if body_name.is_empty() {
+        return 0;
+    }
+    for c in comps {
+        let has_body = c
+            .get("bodies")
+            .and_then(|v| v.as_array())
+            .is_some_and(|arr| {
+                arr.iter().any(|b| {
+                    b.as_str() == Some(body_name)
+                        || b.get("name").and_then(|n| n.as_str()) == Some(body_name)
+                })
+            });
+        if has_body {
+            if let Some(oid) = c
+                .get("occurrence")
+                .or_else(|| c.get("occurrence_id"))
+                .and_then(extract_occurrence_id_u64)
+                .or_else(|| {
+                    c.get("occurrences")
+                        .and_then(|v| v.as_array())
+                        .and_then(|a| a.first())
+                        .and_then(extract_occurrence_id_u64)
+                })
+            {
+                return oid;
+            }
+        }
+    }
+    0
+}
+
+/// SolidCraft v0.71.0 어셈블리 조인트 자동 연동 (`joint.as_built(rigid)` + `joint.rigid_group`):
+/// - 모재(호스트 occurrence 또는 루트 0)와 볼트 occurrence를 강체 조인트로 묶어 모재 이동/수정 시 자동 추종
+/// - 동일 세트의 볼트·와셔·너트를 `joint.rigid_group`으로 일체화
+pub(crate) fn bind_fastener_set_joints(
+    host_occ: u64,
+    bolt_occ: u64,
+    aux_occs: &[u64],
+    seat_pt: [f64; 3],
+    _inward_vec: [f64; 3],
+    joint_name: &str,
+) -> bool {
+    if bolt_occ == 0 || host_occ == bolt_occ {
+        return false;
+    }
+    let res = run_cmd(
+        "joint.as_built",
+        json!({
+            "type": "rigid",
+            "a": host_occ,
+            "b": bolt_occ,
+            "at": { "point": seat_pt },
+            "name": joint_name
+        }),
+    );
+    if res.is_err() {
+        return false;
+    }
+    if !aux_occs.is_empty() {
+        let mut group: Vec<u64> = Vec::with_capacity(aux_occs.len() + 1);
+        group.push(bolt_occ);
+        for &a in aux_occs {
+            if a > 0 && !group.contains(&a) {
+                group.push(a);
+            }
+        }
+        if group.len() >= 2 {
+            let _ = run_cmd("joint.rigid_group", json!({ "occurrences": group }));
+        }
+    }
+    true
+}
+
+/// SolidCraft v0.70+ `storage@0.1` 도면 내 IFX 구조화 저장소 읽기.
+pub(crate) fn load_ifx_storage() -> Option<Value> {
+    let res = run_cmd("storage.get", json!({})).ok()?;
+    let doc = res.get("document")?;
+    if doc.is_null() { None } else { Some(doc.clone()) }
+}
+
+/// SolidCraft v0.70+ `storage@0.1` 도면 내 IFX 구조화 저장소에 RFC 7396 병합 패치 기록.
+pub(crate) fn save_ifx_storage_patch(patch: Value, is_preview: bool) {
+    if is_preview {
+        return;
+    }
+    if run_cmd("storage.patch", json!({ "patch": patch })).is_err() {
+        let _ = run_cmd("storage.set", json!({ "document": patch }));
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1784,11 +2104,12 @@ pub(crate) fn compute_bolt_len(
 ) -> f64 {
     let is_set_screw = head_type == "set_screw";
     let is_eyebolt = head_type == "eyebolt";
+    let is_dowel_pin = head_type == "dowel_pin";
     let top_w_mode = effective_top_washer_mode(head_type, top_washer);
     let bot_w_mode = effective_bottom_washer_mode(assembly_type, head_type, bottom_washer);
     let top_w_t = washer_stack_thickness(top_w_mode, spec);
     let bot_w_t = washer_stack_thickness(bot_w_mode, spec);
-    let nut_t = if assembly_type == "through" && !is_set_screw {
+    let nut_t = if assembly_type == "through" && !is_set_screw && !is_dowel_pin {
         nut_height(nut_type, spec)
     } else {
         0.0
@@ -1799,6 +2120,8 @@ pub(crate) fn compute_bolt_len(
         manual_length
     } else if is_eyebolt {
         spec.eye_l
+    } else if is_dowel_pin {
+        snap_std_length((grip_t * 0.92).max(spec.d * 2.0))
     } else if is_set_screw {
         snap_std_length((spec.d * tap_depth_factor).min(grip_t).max(spec.d))
     } else {

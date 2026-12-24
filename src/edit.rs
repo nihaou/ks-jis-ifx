@@ -1,10 +1,13 @@
-//! IFX 컴포넌트 메타데이터 저장/캐싱, 일괄 체결 수정(IFX Edit v0.14.15) 및 다이얼로그 실시간 요약
+//! IFX 컴포넌트 메타데이터 저장/캐싱, 일괄 체결 수정(IFX Edit v0.3.0) 및 다이얼로그 실시간 요약
 
 use crate::craft::plugin::log::{self, Level};
 use crate::craft::plugin::types::PluginError;
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use crate::specs::{STD_LENGTHS, find_fastener, recommend_fastener_by_diameter, std_thread_length};
+use crate::specs::{
+    BaseMaterial, PropertyClass, STD_LENGTHS, calc_fastener_mechanics, find_fastener,
+    recommend_fastener_by_diameter, std_thread_length, thread_designation_str,
+};
 use crate::cutting::format_cb_preview_line;
 use crate::fastener::{
     IFX_SUBASM_NAME, MasterCompRef, activate_component_by_id, activate_root_or_path,
@@ -14,9 +17,10 @@ use crate::fastener::{
     effective_top_washer_mode, extract_numeric_comp_id, extract_occurrence_id_u64,
     find_or_create_ifx_subassembly_with_comps, hide_component_history, is_numeric_comp_id,
     move_bodies_to_pose_3d, move_occurrence_to_pose_ex, query_occurrence_world_pose,
+    washer_stack_thickness,
 };
 use crate::geom::{
-    Axis, axis_sign_to_vec, build_entity_tag, dist3, extract_bbox_midpoint, is_ortho_vec,
+    Axis, axis_sign_to_vec, build_entity_tag, dist3, extract_bbox_midpoint, extract_vec3_any, is_ortho_vec,
     parse_u64_path, parse_vec3, point_to_segment_dist_3d, vec_dot, vec_neg,
 };
 use crate::library::{
@@ -42,7 +46,7 @@ fn occ_key_from_ref(occ_ref: &Value, occ_path: Option<&[u64]>) -> Option<String>
         .map(|n| n.to_string())
 }
 
-/// SolidCraft v0.61.0 도면 Parts List(`assembly.bom`) 및 표제란용 표준 품번·품명·속성 생성
+/// SolidCraft v0.71.0 도면 Parts List(`assembly.bom`) 및 표제란용 표준 품번·품명·속성 생성
 fn fastener_bom_metadata(rec: &FastenerRecord) -> (String, String, &'static str, &'static str, &'static str) {
     let (std_code, std_full, head_name) = match rec.head_type.as_str() {
         "socket" => ("JIS-B1176", "KS B 1003 / JIS B 1176", tr!("육각구멍붙이 볼트", "Socket Head Cap Screw")),
@@ -56,6 +60,8 @@ fn fastener_bom_metadata(rec: &FastenerRecord) -> (String, String, &'static str,
         "csk" => ("JIS-B1111C", "KS B 1021 / JIS B 1111", tr!("접시머리 나사", "Countersunk Flat Head Screw")),
         "set_screw" => ("JIS-B1177", "KS B 1030 / JIS B 1177", tr!("육각구멍붙이 멈춤나사", "Hex Socket Set Screw")),
         "eyebolt" => ("JIS-B1168", "KS B 1033 / JIS B 1168", tr!("아이볼트", "Lifting Eye Bolt")),
+        "dowel_pin" => ("JIS-B1354", "KS B 1320 / JIS B 1354", tr!("평행핀 (다웰핀)", "Dowel Pin")),
+        "stud" => ("JIS-B1173", "KS B 1013 / JIS B 1173", tr!("스터드 볼트", "Double-End Stud Bolt")),
         _ => ("JIS-BOLT", "KS / JIS", tr!("표준 볼트", "Standard Bolt")),
     };
     let (mat_label, fin_label) = match rec.finish.as_str() {
@@ -65,7 +71,7 @@ fn fastener_bom_metadata(rec: &FastenerRecord) -> (String, String, &'static str,
         "brass" => ("C3604", tr!("황동", "Brass")),
         "titanium" => ("Ti-6Al-4V", tr!("티타늄", "Titanium")),
         _ => match rec.head_type.as_str() {
-            "socket" | "low" | "ultralow" | "set_screw" => ("SCM435 (12.9)", tr!("흑색산화피막", "Black Oxide")),
+            "socket" | "low" | "ultralow" | "set_screw" | "dowel_pin" => ("SCM435 (12.9)", tr!("흑색산화피막", "Black Oxide")),
             _ => ("SUS304", tr!("스테인리스(A2-70)", "Stainless A2-70")),
         },
     };
@@ -74,10 +80,24 @@ fn fastener_bom_metadata(rec: &FastenerRecord) -> (String, String, &'static str,
     } else {
         format!("{:.1}", rec.bolt_len)
     };
-    let pn = format!("{std_code}-{}x{len_str}", rec.size);
+    let size_desig = find_fastener(&rec.size)
+        .map(|sp| {
+            if rec.head_type == "dowel_pin" {
+                format!("Ø{:.0}", sp.d)
+            } else {
+                let base = thread_designation_str(sp, &rec.pitch_series);
+                if rec.thread_hand == "left" {
+                    format!("{base}-LH")
+                } else {
+                    base
+                }
+            }
+        })
+        .unwrap_or_else(|| rec.size.clone());
+    let pn = format!("{std_code}-{size_desig}x{len_str}");
     let desc = tr!(
-        format!("{head_name} {}×{len_str} ({mat_label})", rec.size),
-        format!("{head_name} {}x{len_str} ({mat_label})", rec.size)
+        format!("{head_name} {size_desig}×{len_str} ({mat_label})"),
+        format!("{head_name} {size_desig}x{len_str} ({mat_label})")
     );
     (pn, desc, std_full, mat_label, fin_label)
 }
@@ -90,6 +110,30 @@ pub(crate) fn save_ifx_metadata(comp_ref: &str, rec: &FastenerRecord) {
     }
     if let Ok(state_obj) = serde_json::to_value(rec) {
         let (pn, desc, std_full, mat_label, fin_label) = fastener_bom_metadata(rec);
+        let pclass = PropertyClass::resolve(&rec.property_class, &rec.finish, &rec.head_type);
+        let torque_str = if rec.head_type != "dowel_pin" {
+            find_fastener(&rec.size)
+                .map(|sp| {
+                    let tw = effective_top_washer_mode(&rec.head_type, &rec.top_washer);
+                    let tw_t = washer_stack_thickness(tw, sp);
+                    let m = calc_fastener_mechanics(
+                        sp,
+                        &rec.pitch_series,
+                        pclass,
+                        BaseMaterial::Steel,
+                        &rec.assembly_type,
+                        rec.grip_t,
+                        rec.bolt_len,
+                        tw_t,
+                        tw,
+                        &rec.head_type,
+                    );
+                    format!("{:.1} N·m", m.torque_nm)
+                })
+                .unwrap_or_else(|| "-".to_string())
+        } else {
+            "-".to_string()
+        };
         let payload = json!({
             "component": comp_ref_json(comp_ref),
             "part_number": pn,
@@ -97,11 +141,14 @@ pub(crate) fn save_ifx_metadata(comp_ref: &str, rec: &FastenerRecord) {
             "properties": {
                 "standard": std_full,
                 "material": mat_label,
-                "finish": fin_label
+                "finish": fin_label,
+                "property_class": pclass.code(),
+                "pitch_series": rec.pitch_series,
+                "recommended_torque": torque_str
             },
             "values": {
                 IFX_META_NS: {
-                    "version": "0.2.0",
+                    "version": "0.5.0",
                     "state": state_obj
                 }
             }
@@ -116,6 +163,28 @@ pub(crate) fn save_ifx_metadata(comp_ref: &str, rec: &FastenerRecord) {
             );
         }
     }
+}
+
+pub(crate) fn load_ifx_metadata_pub(comp_ref: &str) -> Option<FastenerRecord> {
+    load_ifx_metadata(comp_ref)
+}
+
+pub(crate) fn remove_instance_from_metadata_pub(
+    comp_ref: &str,
+    occ_ref: &Value,
+    occ_path: Option<&[u64]>,
+) {
+    remove_instance_from_metadata(comp_ref, occ_ref, occ_path);
+}
+
+pub(crate) fn collect_component_occurrences_pub(
+    comp_obj: &Value,
+    subasm_occ_id: Option<u64>,
+) -> Vec<(Value, Option<Vec<u64>>)> {
+    collect_component_occurrences(comp_obj, subasm_occ_id)
+        .into_iter()
+        .map(|o| (o.occ_ref, o.occ_path))
+        .collect()
 }
 
 fn load_ifx_metadata(comp_ref: &str) -> Option<FastenerRecord> {
@@ -678,7 +747,10 @@ fn resolve_selected_ifx_instance_cached(
     let sel_pt = sel_item.get("point").and_then(parse_vec3).or_else(|| {
         run_cmd("inspect.measure", json!({ "items": [sel_item] }))
             .ok()
-            .and_then(|r| extract_bbox_midpoint(&r))
+            .and_then(|r| {
+                extract_vec3_any(&r, &["point", "position", "vertex", "center", "center_mm"], 0)
+                    .or_else(|| extract_bbox_midpoint(&r))
+            })
     });
 
     let comps = cache.components();
@@ -919,6 +991,8 @@ fn apply_edit_params_to_record(base: &FastenerRecord, ep: &EditFastenerParams) -
         r.tap_depth_factor = ep.tap_depth_factor_override.clamp(1.0, 3.0);
     }
     if ep.thread_mode != "keep" { r.thread_mode = ep.thread_mode.clone(); }
+    if ep.pitch_series != "keep" { r.pitch_series = ep.pitch_series.clone(); }
+    if ep.property_class != "keep" { r.property_class = ep.property_class.clone(); }
     if ep.finish != "keep" { r.finish = ep.finish.clone(); }
     if ep.flip_direction == "flip" {
         let cur_inward = r
@@ -1188,7 +1262,13 @@ pub(crate) fn compute_make_dialog_fields(values_json: &str) -> (String, String) 
             } else {
                 format!("Ø{d:.2}mm · ")
             }
-        } else if matches!(pl.kind, PlacementKind::PlanarCenter | PlacementKind::PlanarPoint) {
+        } else if matches!(
+            pl.kind,
+            PlacementKind::PlanarCenter
+                | PlacementKind::PlanarPoint
+                | PlacementKind::VertexPoint
+                | PlacementKind::SketchPoint
+        ) {
             format!(
                 "{}({:.1},{:.1},{:.1}) · ",
                 pl.kind.label(),
@@ -1243,14 +1323,69 @@ pub(crate) fn compute_make_dialog_fields(values_json: &str) -> (String, String) 
     } else {
         String::new()
     };
+    let pat_tag = match p.pattern_mode.as_str() {
+        "pcd" => format!(
+            " · PCD Ø{:.0}×{}",
+            p.pattern_pcd_mm,
+            p.pattern_count.clamp(2, 64)
+        ),
+        "grid" => format!(
+            " · {}×{}",
+            p.pattern_cols.clamp(1, 20),
+            p.pattern_rows.clamp(1, 20)
+        ),
+        _ => String::new(),
+    };
+    let size_label = if p.head_type == "dowel_pin" {
+        format!("Ø{:.0}", spec.d)
+    } else {
+        let base = thread_designation_str(spec, &p.pitch_series);
+        if p.thread_hand == "left" {
+            format!("{base}-LH")
+        } else {
+            base
+        }
+    };
+    let mech_tag = if p.head_type != "dowel_pin" {
+        let pclass = PropertyClass::resolve(&p.property_class, &p.finish, &p.head_type);
+        let bmat = BaseMaterial::from_str(&p.base_material);
+        let tw_t = washer_stack_thickness(top_w_mode, spec);
+        let m = calc_fastener_mechanics(
+            spec,
+            &p.pitch_series,
+            pclass,
+            bmat,
+            &p.assembly_type,
+            grip_t,
+            bolt_len,
+            tw_t,
+            top_w_mode,
+            &p.head_type,
+        );
+        let warns = m.warning_messages();
+        let warn_s = if let Some(first_w) = warns.first() {
+            format!(" · ⚠ {first_w}")
+        } else {
+            String::new()
+        };
+        format!(
+            " · {} T={:.1}N·m / F={:.1}kN{}",
+            pclass.code(),
+            m.torque_nm,
+            m.preload_kn,
+            warn_s
+        )
+    } else {
+        tr!(" · H7 리머핀(JIS B 1354)", " · H7 Dowel Pin (JIS B 1354)").to_string()
+    };
     let summary = tr!(
         format!(
-            "{prefix}: {}x{} ({}두께 {:.1}mm{}{}{})",
-            spec.name, len_str, dia_part, grip_t, std_tag, cb_tag, cnt_part
+            "{prefix}: {size_label}x{len_str} ({dia_part}두께 {:.1}mm{std_tag}{cb_tag}{pat_tag}{cnt_part}){mech_tag}",
+            grip_t
         ),
         format!(
-            "{prefix}: {}x{} ({}t={:.1}mm{}{}{})",
-            spec.name, len_str, dia_part, grip_t, std_tag, cb_tag, cnt_part
+            "{prefix}: {size_label}x{len_str} ({dia_part}t={:.1}mm{std_tag}{cb_tag}{pat_tag}{cnt_part}){mech_tag}",
+            grip_t
         )
     );
     (summary, cb_preview_text)
@@ -1270,6 +1405,8 @@ fn has_any_edit(ep: &EditFastenerParams) -> bool {
         || ep.nut_type != "keep"
         || ep.tap_depth_factor_override >= 0.5
         || ep.thread_mode != "keep"
+        || ep.pitch_series != "keep"
+        || ep.property_class != "keep"
         || ep.finish != "keep"
         || ep.include_chamfer != "keep"
         || ep.merge_set_body != "keep"
@@ -1289,6 +1426,8 @@ fn is_flip_only_edit(ep: &EditFastenerParams) -> bool {
         && ep.nut_type == "keep"
         && ep.tap_depth_factor_override < 0.5
         && ep.thread_mode == "keep"
+        && ep.pitch_series == "keep"
+        && ep.property_class == "keep"
         && ep.finish == "keep"
         && ep.include_chamfer == "keep"
         && ep.merge_set_body == "keep"
@@ -1305,6 +1444,8 @@ fn is_bolt_only_len_or_thread_edit(ep: &EditFastenerParams) -> bool {
         && ep.bottom_washer == "keep"
         && ep.nut_type == "keep"
         && ep.flip_direction != "flip"
+        && ep.pitch_series == "keep"
+        && ep.property_class == "keep"
         && ep.finish == "keep"
         && ep.include_chamfer == "keep"
         && ep.merge_set_body == "keep"

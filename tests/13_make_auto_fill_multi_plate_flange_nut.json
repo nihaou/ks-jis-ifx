@@ -1,0 +1,29 @@
+{
+  "entry": "make-fastener",
+  "description": "Pick 1 hole on 2-plate stack -> inspect.holes auto-fills all 4 matching holes and inspect.hole_stacks auto-sums 20mm grip with JIS B 1190 Flange Nut & JIS B 1256 Large Plain Washer",
+  "design": "fixtures/multi_plate_holes.sc",
+  "params": {
+    "hole_edges": [{"kind": "face", "body": "UpperPlate", "point": [24.5, 20.0, 15.0]}],
+    "auto_fill_same_holes": true,
+    "assembly_type": "through",
+    "head_type": "hex",
+    "size": "auto",
+    "top_washer": "large_plain",
+    "bottom_washer": "plain",
+    "nut_type": "flange_nut",
+    "cut_holes": false,
+    "joint_mode": "auto",
+    "part_source": "parametric"
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "status": "ok",
+        "count": 4,
+        "auto_filled_holes": 3,
+        "multi_plate_stacks": 4,
+        "nut_type": "flange_nut"
+      }
+    }
+  }
+}

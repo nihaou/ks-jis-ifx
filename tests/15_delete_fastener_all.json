@@ -1,0 +1,18 @@
+{
+  "entry": "delete-fastener",
+  "description": "Batch-delete all placed IFX fastener sets (bolt + linked washers/nuts) cleanly",
+  "design": "fixtures/placed_ifx.sc",
+  "params": {
+    "selection": [],
+    "delete_scope": "all",
+    "delete_associated_holes": false
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "status": "ok",
+        "deleted_sets": 1
+      }
+    }
+  }
+}

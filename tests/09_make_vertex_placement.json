@@ -1,0 +1,38 @@
+{
+  "entry": "make-fastener",
+  "description": "SolidCraft 0.70.0 native 3D vertex selection on TopPlate corner vertex without explicit top_face",
+  "design": "fixtures/plate_holes.sc",
+  "params": {
+    "hole_edges": [
+      {
+        "type": "vertex",
+        "body": "TopPlate",
+        "index": 0,
+        "point": [
+          0.0,
+          0.0,
+          12.0
+        ]
+      }
+    ],
+    "assembly_type": "through",
+    "head_type": "socket",
+    "size": "M6",
+    "grip_thickness": 12.0,
+    "top_washer": "none",
+    "bottom_washer": "plain",
+    "nut_type": "type1",
+    "finish": "scm435_black",
+    "cut_holes": false,
+    "part_source": "parametric"
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "status": "ok",
+        "count": 1,
+        "head_type": "socket"
+      }
+    }
+  }
+}

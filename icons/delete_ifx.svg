@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>IFX Delete Fastener</title>
+  <path d="M10 10L38 10L38 22L10 22Z" fill="#8e9faf" stroke="#34465b" stroke-width="2.55" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M18 22L30 22L30 52L18 52Z" fill="#b9ddf8" stroke="#34465b" stroke-width="2.55" stroke-linejoin="round" stroke-linecap="round"/>
+  <circle cx="44" cy="42" r="14" fill="#236ead" stroke="#34465b" stroke-width="2.55"/>
+  <path d="M38 36L50 48M50 36L38 48" fill="none" stroke="#b9ddf8" stroke-width="3.2" stroke-linecap="round"/>
+</svg>

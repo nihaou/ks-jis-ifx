@@ -1,0 +1,23 @@
+{
+  "entry": "check-fasteners",
+  "description": "Run native v0.71.0 DFM audit (interference, socket_reach, fastener_rationalize, torque & engagement check, storage@0.1 persistence)",
+  "design": "fixtures/placed_ifx.sc",
+  "params": {
+    "base_material": "aluminum",
+    "check_socket_reach": true,
+    "socket_reach_length_mm": 40.0,
+    "max_orphan_count": 2,
+    "max_extension_mm": 5.0,
+    "apply_rationalization": false,
+    "highlight_issues": true
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "status": "ok",
+        "clash_count": 0,
+        "socket_blocked_count": 0
+      }
+    }
+  }
+}

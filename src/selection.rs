@@ -27,7 +27,7 @@ impl PlacementKind {
             PlacementKind::CylinderFace => tr!("원통 서피스면", "Cylindrical Face"),
             PlacementKind::PlanarCenter => tr!("면 중심", "Face Center"),
             PlacementKind::PlanarPoint => tr!("평면 클릭점", "Planar Pick Point"),
-            PlacementKind::VertexPoint => tr!("모서리 꼭짓점", "Edge Vertex"),
+            PlacementKind::VertexPoint => tr!("꼭짓점", "Vertex"),
             PlacementKind::EdgeAxis => tr!("모서리선 축방향", "Edge Axis"),
         }
     }
@@ -605,6 +605,7 @@ pub(crate) struct BodyFaceInfo {
     pub(crate) cyl_axis: Option<[f64; 3]>,
     pub(crate) cyl_origin: Option<[f64; 3]>,
     pub(crate) cyl_dia: Option<f64>,
+    pub(crate) area: Option<f64>,
 }
 
 /// `model.faces` 명령으로 바디의 모든 면(centroid, normal, point, planar, cylinder)을 1회만 조회해 캐시합니다.
@@ -729,6 +730,11 @@ pub(crate) fn get_body_faces_cached<'a>(
                                 None
                             }
                         });
+                    let area = f
+                        .get("area_mm2")
+                        .or_else(|| f.get("area"))
+                        .and_then(|v| v.as_f64())
+                        .filter(|a| a.is_finite() && *a > 0.0);
                     parsed.push(BodyFaceInfo {
                         explicit_index,
                         arr_index,
@@ -741,6 +747,7 @@ pub(crate) fn get_body_faces_cached<'a>(
                         cyl_axis,
                         cyl_origin,
                         cyl_dia,
+                        area,
                     });
                 }
             }
@@ -936,7 +943,17 @@ pub(crate) fn orient_inward_by_solid_occupancy(
         }
     } else {
         radial_offsets.push([0.0, 0.0, 0.0]);
-        for (cu, cv) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
+        let diag = std::f64::consts::FRAC_1_SQRT_2;
+        for (cu, cv) in [
+            (1.0, 0.0),
+            (-1.0, 0.0),
+            (0.0, 1.0),
+            (0.0, -1.0),
+            (diag, diag),
+            (diag, -diag),
+            (-diag, diag),
+            (-diag, -diag),
+        ] {
             radial_offsets.push([
                 (cu * u[0] + cv * v[0]) * 1.0,
                 (cu * u[1] + cv * v[1]) * 1.0,
@@ -1969,6 +1986,59 @@ fn resolve_cylinder_entry_3d(
     (origin_3d, inward_vec, Some(depth_h), inferred_span, owner_face_ref)
 }
 
+/// SolidCraft 0.70.0 3D 바디 꼭짓점(`vertex`) 전용 안착면 추론기:
+/// 꼭짓점 `pt`에 만나는 인접 평면들 중 가장 자연스러운 체결 안착면과 내향 법선(`-normal`)을 선정합니다.
+/// 우선순위: (1) 상향(+Z) 판재 윗면 우선 -> (2) 가장 넓은 면적(`area_mm2`) -> (3) 꼭짓점과 가까운 평면
+fn infer_vertex_seating_face(
+    body_name: &str,
+    pt: [f64; 3],
+    face_cache: &mut HashMap<String, Vec<BodyFaceInfo>>,
+) -> Option<([f64; 3], Value)> {
+    let faces = get_body_faces_cached(body_name, face_cache);
+    if faces.is_empty() {
+        return None;
+    }
+
+    let mut best: Option<(f64, [f64; 3], Value)> = None;
+    for f in faces {
+        if f.is_cylindrical {
+            continue;
+        }
+        let (Some(fnorm), Some(fref)) = (f.normal, f.point.or(f.centroid)) else {
+            continue;
+        };
+        let dv = [pt[0] - fref[0], pt[1] - fref[1], pt[2] - fref[2]];
+        let plane_dist = vec_dot(dv, fnorm).abs();
+        if plane_dist > 0.55 {
+            continue;
+        }
+        let up_bonus = if fnorm[2] > 0.5 {
+            2000.0
+        } else if fnorm[2] > -0.5 {
+            500.0
+        } else {
+            0.0
+        };
+        let area_score = f.area.unwrap_or(0.0).min(1_000_000.0) * 0.05;
+        let center_pen = dist3(pt, f.centroid.unwrap_or(fref)) * 0.01;
+        let score = up_bonus + area_score - plane_dist * 500.0 - center_pen;
+
+        let fidx = f.explicit_index.unwrap_or(f.arr_index as u64);
+        let fpt = f.point.or(f.centroid).unwrap_or(pt);
+        let fref_json = json!({
+            "type": "face",
+            "body": body_name,
+            "index": fidx,
+            "point": [fpt[0], fpt[1], fpt[2]]
+        });
+        if best.as_ref().map(|(bs, _, _)| score > *bs).unwrap_or(true) {
+            best = Some((score, vec_neg(fnorm), fref_json));
+        }
+    }
+
+    best.map(|(_, in_n, fref)| (in_n, fref))
+}
+
 pub(crate) fn resolve_placement(
     raw_item: &Value,
     idx: usize,
@@ -1985,6 +2055,7 @@ pub(crate) fn resolve_placement(
     let entity_tag = build_entity_tag(raw_item, idx);
     let sel_type = raw_item
         .get("type")
+        .or_else(|| raw_item.get("kind"))
         .and_then(|t| t.as_str())
         .unwrap_or("")
         .to_ascii_lowercase();
@@ -2063,9 +2134,22 @@ pub(crate) fn resolve_placement(
             })
             .or(fallback_pt)?;
 
+        // SolidCraft 0.70.0 3D 바디 꼭짓점: 인접 평면 중 상향(+Z)·최대 면적 안착면과 내향 법선 자동 선정
+        let vertex_seat = if !is_sketch_pt {
+            item_body
+                .as_deref()
+                .and_then(|bname| infer_vertex_seating_face(bname, pt, face_cache))
+        } else {
+            None
+        };
+        let resolved_owner_face = sk_owner_face
+            .clone()
+            .or_else(|| vertex_seat.as_ref().map(|(_, fr)| fr.clone()));
+
         // 1순위: 스케치 평면의 정확한 3D 법선 (`-normal` = 스케치 평면 안쪽 수직 방향)
         // 2순위: 스케치 부모 면(`owner_face_ref`)의 `model.faces` 법선
-        // 3순위: inspect.measure / raw_item 자체에 포함된 평면 법선
+        // 3순위: 3D 바디 꼭짓점의 상향·최대 면적 인접 평면 내향 법선
+        // 4순위: inspect.measure / raw_item 자체에 포함된 평면 법선
         let normal_vec = sk_plane
             .map(|pf| vec_neg(pf.normal))
             .or_else(|| {
@@ -2075,6 +2159,7 @@ pub(crate) fn resolve_placement(
                     .and_then(|mf| mf.normal)
                     .map(vec_neg)
             })
+            .or_else(|| vertex_seat.as_ref().map(|(n, _)| *n))
             .or_else(|| {
                 measure_res
                     .as_ref()
@@ -2141,7 +2226,7 @@ pub(crate) fn resolve_placement(
             click_point: Some(pt),
             detected_diameter: None,
             body_name: resolved_body,
-            owner_face_ref: sk_owner_face,
+            owner_face_ref: resolved_owner_face,
             entity_tag,
             indiv_flip: false,
             is_existing_cb_seat: false,
@@ -2943,6 +3028,7 @@ pub(crate) fn resolve_face_info(
     let body_name = raw_face.get("body").and_then(|v| v.as_str()).map(|s| s.to_string());
     let can_measure_face = raw_face
         .get("type")
+        .or_else(|| raw_face.get("kind"))
         .and_then(|t| t.as_str())
         .map(|t| t.eq_ignore_ascii_case("face"))
         .unwrap_or(false);
@@ -3040,7 +3126,11 @@ pub(crate) fn collect_placements_with_flips(
         if let Some(mut frp) = resolve_placement(raw_flip, hole_edges.len() + f_idx, face_pick_mode, face_cache, edge_cache, sketch_cache) {
             let mut matched = false;
             for existing in placements.iter_mut() {
-                let same_entity = existing.entity_tag == frp.entity_tag
+                let same_body = existing.body_name.is_none()
+                    || frp.body_name.is_none()
+                    || existing.body_name == frp.body_name;
+                let same_entity = same_body
+                    && existing.entity_tag == frp.entity_tag
                     && !existing.entity_tag.starts_with('P');
                 let same_center = dist3(existing.origin, frp.origin) < 0.5;
                 if same_entity || same_center {

@@ -1,0 +1,17 @@
+{
+  "entry": "select-bom-row",
+  "description": "Highlight BOM row bodies in 3D viewport via select.set and persist selected row to storage@0.1",
+  "design": "fixtures/placed_ifx.sc",
+  "params": {
+    "row": "ifx-row-0"
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "status": "ok",
+        "row_id": "ifx-row-0",
+        "selected": 1
+      }
+    }
+  }
+}
